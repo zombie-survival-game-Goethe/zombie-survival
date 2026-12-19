@@ -2,6 +2,7 @@
 // 選んだアイテムは下の欄で「使う・回転・捨てる・売る」ができる
 using System.Linq;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using ZombieSurvival.Core;
 
@@ -17,6 +18,7 @@ namespace ZombieSurvival.UnityView
         InvItem selected;
         const float Cell = 92;
         string lastKey;
+        public bool Dragging;
 
         public static BagView Create(Transform parent, GameController ctl, float x, float y, float w, float h)
         {
@@ -48,7 +50,7 @@ namespace ZombieSurvival.UnityView
             // 中身が変わった時だけ作り直す
             string key = G.S.Status + "|" + G.S.Cols + "|" + G.S.Gold + "|" + G.S.Hp + "|" + (selected?.InstanceId ?? 0) + "|" +
                          string.Join(";", G.S.Bag.Select(i => $"{i.InstanceId},{i.X},{i.Y},{i.W},{i.H},{i.Count},{i.Uses}"));
-            if (key == lastKey) return;
+            if (key == lastKey || Dragging) return;
             lastKey = key;
             Rebuild();
         }
@@ -80,6 +82,7 @@ namespace ZombieSurvival.UnityView
                 UIKit.Place(box.rectTransform, it.X * Cell, it.Y * Cell, it.W * Cell - 4, it.H * Cell - 4);
                 if (isSel) { var o = box.GetComponent<Outline>(); o.effectColor = UIKit.Yellow; o.effectDistance = new Vector2(3, -3); }
                 box.gameObject.AddComponent<Button>().onClick.AddListener(() => Select(item));
+                var drag = box.gameObject.AddComponent<BagItemDrag>(); drag.View = this; drag.Item = item;
 
                 // 縦長に置いた時は縦向きの絵があればそれを使い、無ければ絵を90度回す
                 bool tall = it.H > it.W;
@@ -132,6 +135,22 @@ namespace ZombieSurvival.UnityView
             UIKit.Button(buttons, "捨てる", UIKit.Hex("#7f1d1d"), () => { G.DiscardItem(it); selected = null; ctl.AfterAction(); }, 22);
         }
 
+        // ドラッグ用：画面の位置 → カバンのマス
+        public Vector2Int CellAt(Vector2 screenPos, Camera cam)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(grid, screenPos, cam, out var lp);
+            return new Vector2Int(Mathf.FloorToInt(lp.x / Cell), Mathf.FloorToInt(-lp.y / Cell));
+        }
+
+        public void BeginDrag(InvItem it) { selected = it; Dragging = true; }
+
+        public void EndDrag(InvItem it, Vector2Int target)
+        {
+            Dragging = false;
+            if (!(target.x == it.X && target.y == it.Y) && !G.MoveItem(it, target.x, target.y)) ctl.Toast("そこには置けません");
+            lastKey = null; // 置けなかった時は元の位置に戻して描き直す
+        }
+
         void Select(InvItem it) { selected = selected == it ? null : it; lastKey = null; }
 
         void ClickCell(int x, int y)
@@ -139,6 +158,38 @@ namespace ZombieSurvival.UnityView
             if (selected == null) return;
             if (!G.MoveItem(selected, x, y)) ctl.Toast("そこには置けません");
             lastKey = null;
+        }
+    }
+
+    // アイテムをつかんで動かす（離したマスに置く。置けなければ元に戻る）
+    public class BagItemDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    {
+        public BagView View;
+        public InvItem Item;
+        Vector2Int grabOffset;
+        RectTransform rt;
+        float scale = 1;
+
+        public void OnBeginDrag(PointerEventData e)
+        {
+            rt = (RectTransform)transform;
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas != null) scale = canvas.scaleFactor;
+            var cell = View.CellAt(e.position, e.pressEventCamera);
+            grabOffset = new Vector2Int(cell.x - Item.X, cell.y - Item.Y);
+            View.BeginDrag(Item);
+            transform.SetAsLastSibling();
+        }
+
+        public void OnDrag(PointerEventData e)
+        {
+            if (rt != null) rt.anchoredPosition += e.delta / scale;
+        }
+
+        public void OnEndDrag(PointerEventData e)
+        {
+            var cell = View.CellAt(e.position, e.pressEventCamera);
+            View.EndDrag(Item, new Vector2Int(cell.x - grabOffset.x, cell.y - grabOffset.y));
         }
     }
 }

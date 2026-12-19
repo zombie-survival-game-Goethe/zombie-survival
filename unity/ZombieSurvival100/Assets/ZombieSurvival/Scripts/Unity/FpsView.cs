@@ -169,7 +169,7 @@ namespace ZombieSurvival.UnityView
 
             // 照準と命中表示
             var am = ctl.Aimer;
-            bool idleCross = am == null && (S.Status == Status.Encounter || S.Status == Status.Boss || S.Status == Status.Explore) && deathAt < 0;
+            bool idleCross = am == null && (S.Status == Status.Encounter || S.Status == Status.Boss) && deathAt < 0; // 照準は戦闘中だけ
             crosshair.enabled = idleCross;
             if (idleCross) { crosshair.color = new Color(1, 1, 1, 0.55f); PutVirtual(crosshair, crosshair.texture, new Box(Aim.ViewW / 2 - 12, Aim.ViewH / 2 - 12, 24, 24)); }
             float st = now - shotAt;

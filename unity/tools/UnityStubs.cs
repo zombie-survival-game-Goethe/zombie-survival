@@ -2,13 +2,13 @@
 using System;
 namespace UnityEngine {
   public class Object { public string name; public static void Destroy(Object o){} public static T FindAnyObjectByType<T>() where T:Object=>null; public static implicit operator bool(Object o)=>o!=null; }
-  public class Component : Object { public Transform transform=>null; public GameObject gameObject=>null; public T GetComponent<T>()=>default(T); public T GetComponentInChildren<T>()=>default(T); }
+  public class Component : Object { public Transform transform=>null; public GameObject gameObject=>null; public T GetComponent<T>()=>default(T); public T GetComponentInChildren<T>()=>default(T); public T GetComponentInParent<T>()=>default(T); }
   public class Behaviour : Component { public bool enabled; }
   public class MonoBehaviour : Behaviour { }
   public class GameObject : Object { public GameObject(string n, params Type[] t){} public T AddComponent<T>() where T:Component=>null; public T GetComponent<T>()=>default(T); public Transform transform=>null; public void SetActive(bool b){} }
   public class Transform : Component { public void SetParent(Transform p,bool w){} public int childCount=>0; public Transform GetChild(int i)=>null; public void SetSiblingIndex(int i){} public int GetSiblingIndex()=>0; public void SetAsLastSibling(){} public Quaternion localRotation; public Vector3 localScale; }
   public class RectTransform : Transform { public Vector2 anchorMin,anchorMax,pivot,anchoredPosition,sizeDelta,offsetMin,offsetMax; }
-  public struct Vector2 { public float x,y; public Vector2(float x,float y){this.x=x;this.y=y;} public static Vector2 zero, one; public static Vector2 operator+(Vector2 a,Vector2 b)=>a; public static Vector2 operator-(Vector2 a,Vector2 b)=>a; public static Vector2 operator*(Vector2 a,float b)=>a; public static Vector2 operator*(float b,Vector2 a)=>a; }
+  public struct Vector2 { public float x,y; public Vector2(float x,float y){this.x=x;this.y=y;} public static Vector2 zero, one; public static Vector2 operator+(Vector2 a,Vector2 b)=>a; public static Vector2 operator-(Vector2 a,Vector2 b)=>a; public static Vector2 operator*(Vector2 a,float b)=>a; public static Vector2 operator/(Vector2 a,float b)=>a; public static Vector2 operator*(float b,Vector2 a)=>a; }
   public struct Vector3 { public static Vector3 one; public static Vector3 operator*(Vector3 a,float b)=>a; }
   public struct Quaternion { public static Quaternion Euler(float x,float y,float z)=>default(Quaternion); }
   public struct Color { public float r,g,b,a; public Color(float r,float g,float b,float a=1){this.r=r;this.g=g;this.b=b;this.a=a;} public static Color white,black; }
@@ -19,7 +19,7 @@ namespace UnityEngine {
   public class Texture2D : Texture { public Texture2D(int w,int h,TextureFormat f,bool m){} public Color32[] GetPixels32()=>null; public void SetPixels32(Color32[] p){} public void Apply(){} }
   public class TextAsset : Object { public string text; } public class Font : Object {}
   public static class Resources { public static T Load<T>(string p) where T:Object=>null; public static T GetBuiltinResource<T>(string p) where T:Object=>null; }
-  public static class Mathf { public const float PI=3.14f; public static float Sin(float f)=>f; public static float Cos(float f)=>f; public static float Abs(float f)=>f; public static float Sqrt(float f)=>f; public static float Clamp01(float f)=>f; public static float Clamp(float f,float a,float b)=>f; public static float Lerp(float a,float b,float t)=>a; public static float Pow(float a,float b)=>a; public static float Round(float f)=>f; public static int RoundToInt(float f)=>0; public static float Min(float a,float b)=>a; public static int Min(int a,int b)=>a; public static float Floor(float f)=>f; public static float Exp(float f)=>f; }
+  public static class Mathf { public const float PI=3.14f; public static float Sin(float f)=>f; public static float Cos(float f)=>f; public static float Abs(float f)=>f; public static float Sqrt(float f)=>f; public static float Clamp01(float f)=>f; public static float Clamp(float f,float a,float b)=>f; public static float Lerp(float a,float b,float t)=>a; public static float Pow(float a,float b)=>a; public static float Round(float f)=>f; public static int RoundToInt(float f)=>0; public static float Min(float a,float b)=>a; public static int Min(int a,int b)=>a; public static int FloorToInt(float f)=>0; public static float Floor(float f)=>f; public static float Exp(float f)=>f; }
   public enum KeyCode{Space,Tab} public static class Input { public static bool GetKeyDown(KeyCode k)=>false; }
   public static class Random { public static Vector2 insideUnitCircle; }
   public static class Time { public static float time, deltaTime; }
@@ -31,11 +31,14 @@ namespace UnityEngine {
   public class AudioClip : Object { public static AudioClip Create(string n,int l,int c,int f,bool s)=>null; public bool SetData(float[] d,int o)=>true; }
   public class AudioSource : Behaviour { public bool playOnAwake; public void PlayOneShot(AudioClip c,float v){} }
   public enum TextAnchor{UpperLeft,UpperCenter,MiddleLeft,MiddleCenter,MiddleRight,LowerLeft,LowerCenter,LowerRight} public enum HorizontalWrapMode{Wrap} public enum VerticalWrapMode{Truncate,Overflow}
-  public enum RenderMode{ScreenSpaceOverlay} public class Canvas : Behaviour { public RenderMode renderMode; }
+  public enum RenderMode{ScreenSpaceOverlay} public class Canvas : Behaviour { public RenderMode renderMode; public float scaleFactor; }
+  public struct Vector2Int { public int x,y; public Vector2Int(int x,int y){this.x=x;this.y=y;} }
+  public static class RectTransformUtility { public static bool ScreenPointToLocalPointInRectangle(RectTransform r, Vector2 p, Camera c, out Vector2 lp){lp=p;return true;} }
 }
 namespace UnityEngine.Events { public class UnityEvent { public void AddListener(Action a){} } }
 namespace UnityEngine.EventSystems {
-  public class UIBehaviour : MonoBehaviour {} public class BaseEventData {} public class PointerEventData : BaseEventData {}
+  public class UIBehaviour : MonoBehaviour {} public class BaseEventData {} public class PointerEventData : BaseEventData { public Vector2 position, delta; public Camera pressEventCamera; }
+  public interface IBeginDragHandler { void OnBeginDrag(PointerEventData e); } public interface IDragHandler { void OnDrag(PointerEventData e); } public interface IEndDragHandler { void OnEndDrag(PointerEventData e); }
   public interface IPointerDownHandler { void OnPointerDown(PointerEventData e); }
   public class EventSystem : UIBehaviour { public static EventSystem current; public void SetSelectedGameObject(GameObject g){} }
   public class StandaloneInputModule : UIBehaviour {}
