@@ -1,0 +1,345 @@
+// 一人称視点の画面：背景・敵・構えた武器・照準・命中表示・やられた時の演出
+// 中の計算はブラウザ版と同じ 480×320 の仮想画面で行い、表示の大きさに合わせて拡大する
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using ZombieSurvival.Core;
+
+namespace ZombieSurvival.UnityView
+{
+    public class FpsView : MonoBehaviour, IPointerDownHandler
+    {
+        GameController ctl;
+        GameEngine G => ctl.Engine;
+        RectTransform content;            // 揺れ・倒れこみで動かす中身
+        RawImage bg, weapon, crosshair, vignette, flash, zombieTint;
+        readonly List<RawImage> enemyImgs = new List<RawImage>();
+        readonly List<RawImage> dyingImgs = new List<RawImage>();
+        Text hitText, topText, centerText;
+        RectTransform itemsRow;
+        float scale;                      // 仮想画面1ピクセル → 表示のピクセル数
+
+        Enemy lastEnemy; bool lastBoss;
+        float encounterStart, hurtAt = -9, shotAt = -9, killAt = -9, deathAt = -1, flashAt = -9;
+        AimZone shotZone; Vector2 shotPos;
+        public Box? BodyBox { get; private set; }
+        string itemsKey;
+
+        public static FpsView Create(Transform parent, GameController ctl, float x, float y, float w, float h)
+        {
+            var r = UIKit.Place(UIKit.Rect("FpsView", parent), x, y, w, h);
+            r.gameObject.AddComponent<RectMask2D>();
+            var v = r.gameObject.AddComponent<FpsView>();
+            v.ctl = ctl;
+            v.scale = w / (float)Aim.ViewW;
+            v.Build(r);
+            return v;
+        }
+
+        void Build(RectTransform root)
+        {
+            var back = root.gameObject.AddComponent<Image>(); // クリックを受け取るための下地
+            back.color = Color.black;
+
+            content = UIKit.Fill(UIKit.Rect("Content", root));
+            content.pivot = new Vector2(0.5f, 0.5f);
+            bg = UIKit.Picture(content, null, "Background"); UIKit.Fill(bg.rectTransform, -24); // 揺れても端が見えないよう少し大きく
+
+            for (int i = 0; i < 5; i++) { enemyImgs.Add(MakeVirtual("Enemy" + i)); dyingImgs.Add(MakeVirtual("Dying" + i)); }
+
+            itemsRow = UIKit.Rect("FoundItems", content);
+            UIKit.Place(itemsRow, 0, 190 * scale, (float)Aim.ViewW * scale, 110 * scale);
+            var hl = itemsRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hl.childAlignment = TextAnchor.MiddleCenter; hl.spacing = 30; hl.childControlWidth = hl.childControlHeight = false;
+
+            weapon = MakeVirtual("Weapon");
+            zombieTint = UIKit.Picture(content, null, "ZombieTint"); UIKit.Fill(zombieTint.rectTransform, -40);
+            zombieTint.color = new Color(0.2f, 0.9f, 0.3f, 0);
+
+            crosshair = MakeVirtual("Crosshair");
+            crosshair.texture = CrosshairTexture();
+            hitText = UIKit.Shadow(UIKit.Label(content, "", 40, Color.white, TextAnchor.MiddleCenter, "Hit"));
+            UIKit.Place(hitText.rectTransform, 0, 0, 400, 60);
+            hitText.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+
+            flash = UIKit.Picture(root, null, "Flash"); UIKit.Fill(flash.rectTransform); flash.color = new Color(1, 0.95f, 0.7f, 0);
+            vignette = UIKit.Picture(root, VignetteTexture(), "Hurt"); UIKit.Fill(vignette.rectTransform); vignette.color = new Color(1, 0, 0, 0);
+
+            topText = UIKit.Shadow(UIKit.Label(root, "", 28, Color.white, TextAnchor.UpperLeft, "Top"));
+            UIKit.Fill(topText.rectTransform, 18);
+            centerText = UIKit.Shadow(UIKit.Label(root, "", 64, UIKit.Yellow, TextAnchor.MiddleCenter, "Center"));
+            UIKit.Fill(centerText.rectTransform);
+        }
+
+        RawImage MakeVirtual(string name)
+        {
+            var img = UIKit.Picture(content, null, name);
+            var r = img.rectTransform;
+            r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 1);
+            img.enabled = false;
+            return img;
+        }
+
+        void PutVirtual(RawImage img, Texture tex, Box b)
+        {
+            img.texture = tex; img.enabled = tex != null;
+            img.rectTransform.anchoredPosition = new Vector2(Mathf.Round((float)b.X * scale), -Mathf.Round((float)b.Y * scale));
+            img.rectTransform.sizeDelta = new Vector2((float)b.W * scale, (float)b.H * scale);
+        }
+
+        // ===== 外から呼ばれる合図 =====
+        public void OnFx(GameFx fx)
+        {
+            float now = Time.time;
+            switch (fx)
+            {
+                case GameFx.PlayerHurt: hurtAt = now; break;
+                case GameFx.Shoot: flashAt = now; break;
+                case GameFx.EnemyKilled: case GameFx.BossKilled: StartDying(); killAt = now; break;
+                case GameFx.Death: deathAt = now; break;
+            }
+        }
+        public void ShowShot(AimZone zone, double x, double y) { shotAt = Time.time; shotZone = zone; shotPos = new Vector2((float)x, (float)y); }
+        public void ResetRun() { deathAt = -1; lastEnemy = null; lastBoss = false; foreach (var d in dyingImgs) d.enabled = false; }
+
+        void StartDying()
+        {
+            for (int i = 0; i < enemyImgs.Count; i++)
+            {
+                dyingImgs[i].texture = enemyImgs[i].texture;
+                dyingImgs[i].enabled = enemyImgs[i].enabled;
+                dyingImgs[i].rectTransform.anchoredPosition = enemyImgs[i].rectTransform.anchoredPosition;
+                dyingImgs[i].rectTransform.sizeDelta = enemyImgs[i].rectTransform.sizeDelta;
+            }
+        }
+
+        public void OnPointerDown(PointerEventData e) => ctl.FireAim();
+
+        // ===== 毎フレーム =====
+        void Update()
+        {
+            if (G == null || G.S.Status == Status.Title) return;
+            var S = G.S;
+            float now = Time.time;
+
+            // 背景：ステージ（拠点ではセーフルーム、ボス戦は脱出地点）
+            string bgKey = S.Status == Status.Shelter ? "bg_shelter" : Ctl.BgKeys[S.Status == Status.Boss ? 9 : S.StageIndex];
+            var bgTex = UIKit.Tex("Backgrounds/" + bgKey) ?? UIKit.Tex("Side/" + (S.Status == Status.Boss ? 9 : S.StageIndex));
+            bg.texture = bgTex;
+            float breathe = Mathf.Sin(now * 1.3f) * 4;
+            bg.rectTransform.anchoredPosition = new Vector2(0, breathe);
+
+            // 敵
+            bool boss = S.Status == Status.Boss;
+            bool fighting = S.Status == Status.Encounter || boss || (S.Status == Status.GameOver && (lastEnemy != null || lastBoss));
+            if ((S.Status == Status.Encounter && S.CurrentEnemy != lastEnemy) || (boss && !lastBoss))
+            { encounterStart = now; lastEnemy = S.CurrentEnemy; lastBoss = boss; }
+            if (!fighting && S.Status != Status.GameOver) { lastEnemy = null; lastBoss = false; }
+            DrawEnemies(fighting ? (boss || lastBoss ? "boss" : lastEnemy?.Type) : null, now);
+
+            // 倒した敵：白く光って沈みながら消える
+            float kt = now - killAt;
+            for (int i = 0; i < dyingImgs.Count; i++)
+            {
+                var d = dyingImgs[i];
+                if (!d.enabled) continue;
+                if (kt > 0.7f) { d.enabled = false; continue; }
+                d.color = kt < 0.08f ? new Color(3, 3, 3, 1) : new Color(1, 0.6f, 0.6f, 1 - kt / 0.7f);
+                d.rectTransform.anchoredPosition += new Vector2(0, -Time.deltaTime * 120);
+            }
+
+            DrawWeapon(now);
+            DrawFoundItems();
+
+            // 照準と命中表示
+            var am = ctl.Aimer;
+            crosshair.enabled = am != null;
+            if (am != null)
+            {
+                var z = Aim.Zone(am.X, am.Y, BodyBox, boss);
+                crosshair.color = z == AimZone.Crit || z == AimZone.Head ? UIKit.Hex("#f87171") : z == AimZone.Body ? UIKit.Hex("#fde68a") : UIKit.Hex("#e2e8f0");
+                PutVirtual(crosshair, crosshair.texture, new Box(am.X - 24, am.Y - 24, 48, 48));
+            }
+            float st = now - shotAt;
+            hitText.enabled = st < 0.7f;
+            if (hitText.enabled)
+            {
+                hitText.text = shotZone == AimZone.Crit ? "CRITICAL!" : shotZone == AimZone.Head ? "HEADSHOT!" : shotZone == AimZone.Miss ? "MISS" : "HIT";
+                hitText.color = shotZone == AimZone.Crit ? UIKit.Hex("#fbbf24") : shotZone == AimZone.Head ? UIKit.Hex("#f87171") : shotZone == AimZone.Miss ? UIKit.Hex("#cbd5e1") : UIKit.Hex("#fde68a");
+                var c = hitText.color; c.a = Mathf.Min(1, (0.7f - st) / 0.25f); hitText.color = c;
+                hitText.rectTransform.anchoredPosition = new Vector2(shotPos.x * scale, -(shotPos.y - 18 - st * 30) * scale);
+            }
+
+            // 発砲の光・攻撃を受けた時の赤いふちと揺れ
+            float ft = now - flashAt;
+            flash.color = new Color(1, 0.95f, 0.7f, ft < 0.06f ? 0.35f : 0);
+            float ht = now - hurtAt;
+            vignette.color = new Color(1, 0, 0, ht < 0.6f ? 0.85f * (1 - ht / 0.6f) : 0);
+            Vector2 shake = ht < 0.3f ? Random.insideUnitCircle * 14 * (1 - ht / 0.3f) : Vector2.zero;
+
+            // やられた時：横に倒れこんで地面に落ちる。汚染なら緑に染まって起き上がる（ゾンビ化）
+            float rot = 0, drop = 0;
+            zombieTint.color = new Color(0.2f, 0.9f, 0.3f, 0);
+            if (deathAt >= 0)
+            {
+                float t = now - deathAt, k = Mathf.Clamp01(t / 0.9f), e = 1 - Mathf.Pow(1 - k, 3);
+                rot = 75 * e; drop = 260 * e;
+                if (S.Death == DeathCause.Infection && t > 1.3f)
+                {
+                    float z = Mathf.Clamp01((t - 1.3f) / 0.8f);
+                    rot = Mathf.Lerp(75, 0, z); drop = Mathf.Lerp(260, -20, z);
+                    zombieTint.color = new Color(0.2f, 0.9f, 0.3f, 0.45f * z);
+                }
+            }
+            content.localRotation = Quaternion.Euler(0, 0, rot);
+            content.anchoredPosition = shake + new Vector2(0, -drop);
+
+            // 画面の上の文字
+            topText.text = TopLine();
+            centerText.text = S.Status == Status.Shelter ? "SAFE ROOM" : S.Status == Status.Clear ? "ESCAPED!" : "";
+        }
+
+        string TopLine()
+        {
+            var S = G.S;
+            if (S.Status == Status.Encounter && S.CurrentEnemy != null)
+                return $"{S.CurrentEnemy.Def.Name}" + (S.CurrentEnemy.Def.Hp > 1 && S.CurrentEnemy.Hp > 0 ? $"  あと{S.CurrentEnemy.Hp}発" : "") + $"\n<size=22>逃走成功率 {Mathf.RoundToInt((float)G.FleeChance * 100)}%</size>";
+            if (S.Status == Status.Boss && S.Boss != null)
+                return $"{G.Data.Boss.Name}  HP {S.Boss.Hp}/{S.Boss.MaxHp}\n<size=22>次の攻撃：{S.Boss.NextAttack.Name}（{S.Boss.NextAttack.Desc}）</size>";
+            return "";
+        }
+
+        void DrawEnemies(string type, float now)
+        {
+            foreach (var e in enemyImgs) e.enabled = false;
+            BodyBox = null;
+            if (type == null) return;
+            var cfg = G.Data.EnemyView.TryGetValue(type, out var c) ? c : G.Data.EnemyView["normal"];
+            Aim.EnemyLayout(cfg, now - encounterStart, now, out double cx, out double foot, out double h);
+
+            var tex = EnemyTex(type, out bool own);
+            if (type == "horde" && !own)
+            {
+                var t1 = EnemyTex("normal", out _);
+                for (int i = 0; i < Aim.HordeSpots.Length; i++)
+                {
+                    var s = Aim.HordeSpots[i];
+                    BodyBox = Box.Union(BodyBox, Draw(enemyImgs[i], t1, cx + s[0] * h / 200, foot + s[1], h * s[2]));
+                }
+                return;
+            }
+            BodyBox = Draw(enemyImgs[4], tex, cx, foot, h);
+        }
+
+        Box? Draw(RawImage img, Texture2D tex, double cx, double foot, double h)
+        {
+            if (tex == null) return null;
+            var whole = Aim.PlaceSprite(tex.width, tex.height, UIKit.Bounds(tex), cx, foot, h, out var body);
+            PutVirtual(img, tex, whole);
+            img.color = Color.white;
+            return body;
+        }
+
+        // FPS用の正面の絵（Art/Enemies/en_*）があれば使い、無ければ横向きのドット絵（Art/EnemiesSide/en_*）を大きくして使う
+        static Texture2D EnemyTex(string type, out bool own)
+        {
+            string key = type == "normal" ? "zombie" : type;
+            var t = UIKit.Tex("Enemies/en_" + key);
+            own = t != null;
+            return t ?? UIKit.Tex("EnemiesSide/en_" + type) ?? UIKit.Tex("EnemiesSide/en_normal");
+        }
+
+        void DrawWeapon(float now)
+        {
+            var S = G.S;
+            bool show = (S.Status == Status.Encounter || S.Status == Status.Boss) && deathAt < 0;
+            if (!show) { weapon.enabled = false; return; }
+            string w = ctl.Aimer?.Weapon ?? new[] { "rocket_launcher", "shotgun", "handgun" }.FirstOrDefaultOwned(S);
+            string key = w == "handgun" ? "wp_handgun" : w == "shotgun" ? "wp_shotgun" : w == "rocket_launcher" ? "wp_rocket" : "wp_fists";
+            var tex = UIKit.Tex("Weapons/" + key);
+            float kick = now - flashAt < 0.12f ? 14 : 0;
+            float bob = Mathf.Sin(now * 2.2f) * 3;
+            if (tex != null) PutVirtual(weapon, tex, new Box(300, 180 + bob + kick, 180, 140));
+            else
+            {
+                // 武器の絵がまだ無い時は、カバンのアイコンを大きくして右下に出す
+                var icon = w != null ? UIKit.Tex("Items/" + w) : null;
+                if (icon == null) { weapon.enabled = false; return; }
+                double ww = 150, hh = ww * icon.height / icon.width;
+                PutVirtual(weapon, icon, new Box(310, 320 - hh + 10 + bob + kick, ww, hh));
+            }
+            weapon.transform.SetAsLastSibling();
+            crosshair.transform.SetAsLastSibling();
+            hitText.transform.SetAsLastSibling();
+        }
+
+        void DrawFoundItems()
+        {
+            var S = G.S;
+            string key = S.Status == Status.ItemFound ? string.Join(",", S.FoundItems.ConvertAll(f => f.Id)) : "";
+            if (key == itemsKey) return;
+            itemsKey = key;
+            UIKit.Clear(itemsRow);
+            if (key == "") return;
+            foreach (var f in S.FoundItems)
+            {
+                var tex = UIKit.Tex("Items/" + f.Id);
+                if (tex == null) continue;
+                var p = UIKit.Picture(itemsRow, tex, f.Id);
+                float s = Mathf.Min(70 * scale / tex.height, 120 * scale / tex.width);
+                p.rectTransform.sizeDelta = new Vector2(tex.width * s, tex.height * s);
+            }
+        }
+
+        // ===== コードで作る画像 =====
+        static Texture2D CrosshairTexture()
+        {
+            int n = 48; var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = x - n / 2 + 0.5f, dy = y - n / 2 + 0.5f, d = Mathf.Sqrt(dx * dx + dy * dy);
+                    bool ring = Mathf.Abs(d - 13) < 1.2f, ringEdge = Mathf.Abs(d - 13) < 2.4f;
+                    bool tick = (Mathf.Abs(dx) < 1.1f && Mathf.Abs(dy) > 6 && Mathf.Abs(dy) < 22) || (Mathf.Abs(dy) < 1.1f && Mathf.Abs(dx) > 6 && Mathf.Abs(dx) < 22);
+                    bool tickEdge = (Mathf.Abs(dx) < 2.2f && Mathf.Abs(dy) > 5 && Mathf.Abs(dy) < 23) || (Mathf.Abs(dy) < 2.2f && Mathf.Abs(dx) > 5 && Mathf.Abs(dx) < 23);
+                    bool dot = Mathf.Abs(dx) < 1.6f && Mathf.Abs(dy) < 1.6f;
+                    px[y * n + x] = ring || tick || dot ? new Color32(255, 255, 255, 255) : ringEdge || tickEdge ? new Color32(0, 0, 0, 255) : new Color32(0, 0, 0, 0);
+                }
+            t.SetPixels32(px); t.Apply();
+            return t;
+        }
+
+        static Texture2D VignetteTexture()
+        {
+            int w = 96, h = 64; var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f) / w * 2 - 1, dy = (y + 0.5f) / h * 2 - 1;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy) / 1.414f;
+                    byte a = (byte)(Mathf.Clamp01((d - 0.45f) / 0.55f) * 255);
+                    px[y * w + x] = new Color32(255, 255, 255, a);
+                }
+            t.SetPixels32(px); t.Apply();
+            return t;
+        }
+
+        static class Ctl
+        {
+            public static readonly string[] BgKeys = { "bg_01_farm", "bg_02_town", "bg_03_school", "bg_04_police", "bg_05_hospital",
+                "bg_06_mall", "bg_07_airport", "bg_08_mansion", "bg_09_prison", "bg_10_extraction" };
+        }
+    }
+
+    static class OwnedExt
+    {
+        public static string FirstOrDefaultOwned(this string[] ids, GameState s)
+        {
+            foreach (var id in ids) if (s.Has(id)) return id;
+            return null;
+        }
+    }
+}

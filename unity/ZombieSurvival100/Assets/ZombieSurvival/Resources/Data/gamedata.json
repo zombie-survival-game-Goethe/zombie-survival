@@ -1,0 +1,577 @@
+{
+ "classes": [
+  {
+   "id": "police",
+   "name": "警察官",
+   "desc": "ハンドガンと銃弾5発、包帯を持って出撃。最初から戦える。",
+   "cols": 5,
+   "rows": 3,
+   "items": [
+    "handgun",
+    "ammo",
+    "bandage"
+   ]
+  },
+  {
+   "id": "doctor",
+   "name": "医師",
+   "desc": "抗生剤・救急箱・聴診器を持って出撃。武器はないが、回復手段が手厚く、部屋の罠も偵察できる。",
+   "cols": 5,
+   "rows": 3,
+   "items": [
+    "antibiotics",
+    "medkit",
+    "stethoscope"
+   ]
+  },
+  {
+   "id": "civilian",
+   "name": "民間人",
+   "desc": "缶詰・小型カメラ・包帯を持って出撃。カメラで扉の向こうの罠を見抜ける。",
+   "cols": 5,
+   "rows": 3,
+   "items": [
+    "canned_food",
+    "camera",
+    "bandage"
+   ]
+  }
+ ],
+ "stages": [
+  {
+   "index": 0,
+   "name": "農場",
+   "desc": "チュートリアル。遭遇率低。食料が見つかりやすい。",
+   "encounter": 0.2,
+   "item": 0.3,
+   "happening": 0.2,
+   "event": 0.1,
+   "foodRate": 0.5
+  },
+  {
+   "index": 1,
+   "name": "住宅街",
+   "desc": "民家の台所に食料が残っている。",
+   "encounter": 0.25,
+   "item": 0.35,
+   "happening": 0.15,
+   "event": 0.15,
+   "foodRate": 0.5
+  },
+  {
+   "index": 2,
+   "name": "学校",
+   "desc": "ハプニング多発。校内放送に注意。給食室に食料あり。",
+   "encounter": 0.25,
+   "item": 0.2,
+   "happening": 0.4,
+   "event": 0.1,
+   "foodRate": 0.5
+  },
+  {
+   "index": 3,
+   "name": "警察署",
+   "desc": "銃器・弾薬豊富。遭遇率高。",
+   "encounter": 0.45,
+   "item": 0.3,
+   "happening": 0.1,
+   "event": 0.15
+  },
+  {
+   "index": 4,
+   "name": "病院",
+   "desc": "滞在で毎ターン汚染度上昇。",
+   "encounter": 0.35,
+   "item": 0.4,
+   "happening": 0.1,
+   "event": 0.15,
+   "infectPerTurn": 15
+  },
+  {
+   "index": 5,
+   "name": "モール",
+   "desc": "最高レアと最高遭遇率の死地。",
+   "encounter": 0.45,
+   "item": 0.35,
+   "happening": 0.1,
+   "event": 0.1
+  },
+  {
+   "index": 6,
+   "name": "空港",
+   "desc": "軍事用品。金属探知機リスク。",
+   "encounter": 0.35,
+   "item": 0.35,
+   "happening": 0.15,
+   "event": 0.15
+  },
+  {
+   "index": 7,
+   "name": "館",
+   "desc": "ブービートラップ多数。高価値品。",
+   "encounter": 0.4,
+   "item": 0.25,
+   "happening": 0.2,
+   "event": 0.15
+  },
+  {
+   "index": 8,
+   "name": "刑務所",
+   "desc": "最悪の死地。重装甲ゾンビ。",
+   "encounter": 0.4,
+   "item": 0.2,
+   "happening": 0.25,
+   "event": 0.15
+  },
+  {
+   "index": 9,
+   "name": "脱出地点",
+   "desc": "最終防衛線。最後のフェーズで極変異体「ホルゼイン」が現れる。",
+   "encounter": 0.3,
+   "item": 0.7,
+   "happening": 0,
+   "event": 0
+  }
+ ],
+ "zombies": [
+  {
+   "id": "normal",
+   "name": "ゾンビ",
+   "dmg": 10,
+   "evaPenalty": 0,
+   "infPenalty": 0,
+   "hp": 1,
+   "reward": 3
+  },
+  {
+   "id": "runner",
+   "name": "ランナー",
+   "dmg": 10,
+   "evaPenalty": 0.2,
+   "infPenalty": 0,
+   "hp": 1,
+   "reward": 5
+  },
+  {
+   "id": "spreader",
+   "name": "スプレッダー",
+   "dmg": 5,
+   "evaPenalty": 0,
+   "infPenalty": 10,
+   "hp": 1,
+   "deathGas": 40,
+   "reward": 6
+  },
+  {
+   "id": "brute",
+   "name": "ブルート",
+   "dmg": 10,
+   "evaPenalty": 0,
+   "infPenalty": 0,
+   "hp": 3,
+   "reward": 8
+  },
+  {
+   "id": "horde",
+   "name": "ゾンビの大群",
+   "dmg": 15,
+   "evaPenalty": 0.1,
+   "infPenalty": 0,
+   "hp": 1,
+   "immuneTo": [
+    "handgun",
+    "shotgun",
+    "fist"
+   ],
+   "reward": 12
+  },
+  {
+   "id": "mutant",
+   "name": "ミュータント",
+   "dmg": 40,
+   "evaPenalty": 0.1,
+   "infPenalty": 15,
+   "hp": 3,
+   "reward": 8
+  },
+  {
+   "id": "riot",
+   "name": "ゾンビ化した機動隊",
+   "dmg": 10,
+   "evaPenalty": 0,
+   "infPenalty": 0,
+   "hp": 3,
+   "eventOnly": true
+  },
+  {
+   "id": "titan",
+   "name": "タイタン",
+   "dmg": 80,
+   "evaPenalty": 0.5,
+   "infPenalty": 0,
+   "hp": 4,
+   "eventOnly": true,
+   "big": true,
+   "reward": 15
+  }
+ ],
+ "boss": {
+  "name": "極変異体ホルゼイン",
+  "icon": "👹",
+  "hp": 50,
+  "weaponDamage": {
+   "handgun": 5,
+   "shotgun": 10,
+   "rocket_launcher": 25
+  },
+  "attacks": [
+   {
+    "id": "rush",
+    "name": "突進",
+    "icon": "💢",
+    "desc": "30ダメージ"
+   },
+   {
+    "id": "explode",
+    "name": "爆発",
+    "icon": "☣️",
+    "desc": "汚染度+30"
+   },
+   {
+    "id": "scream",
+    "name": "叫ぶ",
+    "icon": "📢",
+    "desc": "空腹度-30"
+   }
+  ]
+ },
+ "weapons": [
+  {
+   "id": "handgun",
+   "name": "ハンドガン",
+   "power": 1,
+   "usesAmmo": true
+  },
+  {
+   "id": "shotgun",
+   "name": "ショットガン",
+   "power": 3,
+   "usesAmmo": true
+  },
+  {
+   "id": "rocket_launcher",
+   "name": "ロケットランチャー",
+   "power": 999,
+   "usesAmmo": false,
+   "singleUse": true
+  }
+ ],
+ "items": [
+  {
+   "id": "handgun",
+   "name": "ハンドガン",
+   "w": 2,
+   "h": 1,
+   "type": "weapon",
+   "desc": "標準的な拳銃。戦闘時、弾薬を1発消費して確実に撃破する。",
+   "metal": true
+  },
+  {
+   "id": "shotgun",
+   "name": "ショットガン",
+   "w": 3,
+   "h": 1,
+   "type": "weapon",
+   "desc": "散弾銃。弾薬1発でハンドガン3発分の威力。ブルートやミュータントも一撃。大群には効かない。イベントかショップで入手。",
+   "eventOnly": true,
+   "metal": true
+  },
+  {
+   "id": "rocket_launcher",
+   "name": "ロケットランチャー",
+   "w": 2,
+   "h": 3,
+   "type": "weapon",
+   "desc": "どんな敵も一撃で吹き飛ばす（ボスのホルゼインだけは体力の半分）。ゾンビの大群を倒せる唯一の武器。撃つと使い切り(弾薬不要)。イベントかショップで入手。",
+   "eventOnly": true,
+   "metal": true,
+   "weight": 0.3
+  },
+  {
+   "id": "ammo",
+   "name": "弾薬(5発)",
+   "w": 1,
+   "h": 1,
+   "type": "ammo",
+   "count": 5,
+   "maxCount": 12,
+   "stackable": true,
+   "desc": "銃の射撃に必要な弾丸。拾うと5発手に入る。1マスに12発までスタック可能(あふれた分は新しいマスに入る)。"
+  },
+  {
+   "id": "bandage",
+   "name": "包帯",
+   "w": 2,
+   "h": 1,
+   "type": "heal",
+   "desc": "使用するとHPを30回復する。"
+  },
+  {
+   "id": "medkit",
+   "name": "救急箱",
+   "w": 2,
+   "h": 2,
+   "type": "heal",
+   "desc": "重傷を治療する。使用するとHPを80回復する。"
+  },
+  {
+   "id": "antibiotics",
+   "name": "抗生剤",
+   "w": 1,
+   "h": 1,
+   "type": "heal",
+   "desc": "体内のウイルス増殖を抑え、汚染度を35%低下させる。"
+  },
+  {
+   "id": "canned_food",
+   "name": "缶詰",
+   "w": 1,
+   "h": 1,
+   "type": "food",
+   "desc": "安全な保存食。使用すると空腹度を40回復する。"
+  },
+  {
+   "id": "dog_food",
+   "name": "ドッグフード",
+   "w": 1,
+   "h": 1,
+   "type": "food",
+   "desc": "空腹度を25回復するが、衛生面から汚染度が+5%上昇する。"
+  },
+  {
+   "id": "raw_meat",
+   "name": "血の滴る生肉",
+   "w": 1,
+   "h": 2,
+   "type": "food",
+   "desc": "空腹度を70回復(HP-30ダメ)。所持中遭遇率+15%。"
+  },
+  {
+   "id": "flashlight",
+   "name": "懐中電灯",
+   "w": 1,
+   "h": 2,
+   "type": "utility",
+   "desc": "周囲を明るく照らす。所持しているだけで回避率が+10%される。"
+  },
+  {
+   "id": "flare",
+   "name": "発煙筒",
+   "w": 1,
+   "h": 1,
+   "type": "utility",
+   "desc": "戦闘時に使用すると、100%安全に確定逃走できる。"
+  },
+  {
+   "id": "stethoscope",
+   "name": "聴診器",
+   "w": 1,
+   "h": 1,
+   "type": "utility",
+   "desc": "固く閉ざされた部屋の扉に当てて、中に罠があるか偵察できる。使うと壊れる(1回限り)。"
+  },
+  {
+   "id": "camera",
+   "name": "小型カメラ",
+   "w": 1,
+   "h": 2,
+   "type": "utility",
+   "desc": "ハプニングの中身を透視する高機能偵察ツール。"
+  },
+  {
+   "id": "crowbar",
+   "name": "バール",
+   "w": 1,
+   "h": 3,
+   "type": "utility",
+   "desc": "鍵のかかった金庫や扉を確定でこじ開けるツール。かさばる。",
+   "metal": true
+  },
+  {
+   "id": "gas_mask",
+   "name": "ガスマスク",
+   "w": 2,
+   "h": 2,
+   "type": "special",
+   "desc": "カバンに入っている間、有毒ガスや病院での汚染上昇を無効化する。"
+  },
+  {
+   "id": "bear_trap",
+   "name": "トラバサミ",
+   "w": 2,
+   "h": 1,
+   "type": "utility",
+   "desc": "「使用する」でその場に設置。そのステージにいる間、次のゾンビ遭遇で一度だけ回避率100%。ボス戦では使えない。",
+   "noRandomDrop": true,
+   "metal": true
+  },
+  {
+   "id": "extinguisher",
+   "name": "消火器",
+   "w": 2,
+   "h": 1,
+   "type": "utility",
+   "desc": "戦闘中に使うとゾンビを100%回避できる。3回まで使用可能。売却不可・非売品。",
+   "uses": 3,
+   "noRandomDrop": true,
+   "metal": true
+  },
+  {
+   "id": "running_shoes",
+   "name": "ランニングシューズ",
+   "w": 1,
+   "h": 2,
+   "type": "utility",
+   "desc": "所持しているだけで回避率が10%上昇する。",
+   "noRandomDrop": true
+  },
+  {
+   "id": "guard_key",
+   "name": "看守の鍵",
+   "w": 1,
+   "h": 1,
+   "type": "utility",
+   "desc": "「使用する」で刑務所の「独房のロックダウン」を解除できる。解除するまでフェーズが進まない。",
+   "noRandomDrop": true,
+   "metal": true
+  },
+  {
+   "id": "car_battery",
+   "name": "車のバッテリー",
+   "w": 2,
+   "h": 2,
+   "type": "special",
+   "desc": "重く逃走率が-10%下がる重荷。使い道はなく、ショップで20Gで売れる売却専用アイテム。",
+   "metal": true
+  }
+ ],
+ "prices": {
+  "handgun": 10,
+  "ammo": 2,
+  "flare": 5,
+  "bandage": 5,
+  "medkit": 10,
+  "stethoscope": 3,
+  "car_battery": 10,
+  "crowbar": 7,
+  "canned_food": 3,
+  "dog_food": 2,
+  "flashlight": 6,
+  "camera": 7,
+  "raw_meat": 4,
+  "gas_mask": 10,
+  "shotgun": 15,
+  "rocket_launcher": 20,
+  "bear_trap": 10,
+  "running_shoes": 10,
+  "antibiotics": 2
+ },
+ "sellOverride": {
+  "car_battery": 20
+ },
+ "constants": {
+  "AMMO_PER_PICKUP": 5,
+  "KILL_REWARD": 3,
+  "BACKPACK_PRICE": 30,
+  "SHOP_SLOTS": 3,
+  "SHELTER_HP_HEAL": 20,
+  "SELL_RATE": 0.75,
+  "AUTO_EAT_ORDER": [
+   "canned_food",
+   "dog_food",
+   "raw_meat"
+  ],
+  "ITEM_HP_COST": {
+   "raw_meat": 30
+  }
+ },
+ "fps": {
+  "FPS_ENEMY": {
+   "normal": {
+    "h": 175,
+    "sway": 16,
+    "speed": 0.0016
+   },
+   "runner": {
+    "h": 165,
+    "sway": 38,
+    "speed": 0.004
+   },
+   "spreader": {
+    "h": 180,
+    "sway": 12,
+    "speed": 0.0013
+   },
+   "brute": {
+    "h": 205,
+    "sway": 10,
+    "speed": 0.0011
+   },
+   "mutant": {
+    "h": 200,
+    "sway": 26,
+    "speed": 0.0026
+   },
+   "riot": {
+    "h": 185,
+    "sway": 16,
+    "speed": 0.0018
+   },
+   "titan": {
+    "h": 245,
+    "sway": 8,
+    "speed": 0.0009
+   },
+   "horde": {
+    "h": 180,
+    "sway": 14,
+    "speed": 0.0014
+   },
+   "boss": {
+    "h": 250,
+    "sway": 24,
+    "speed": 0.0015
+   }
+  },
+  "FPS_MULT": {
+   "crit": 3,
+   "head": 2,
+   "body": 1,
+   "miss": 0
+  },
+  "FPS_BOSS_MULT": {
+   "crit": 2,
+   "head": 1.5,
+   "body": 1,
+   "miss": 0
+  },
+  "FPS_AIM_SPEED": {
+   "base": 150,
+   "perStage": 12,
+   "runner": 70,
+   "mutant": 30,
+   "boss": 50
+  },
+  "FPS_AIM_NEAR_HEAD": 0.4
+ },
+ "shopGuaranteed": {
+  "病院": [
+   "antibiotics"
+  ]
+ },
+ "endingClassLine": {
+  "police": "警察官だったあなたは、今も夜になると見張りに立ち、みんなの眠りを守っている。",
+  "doctor": "医師だったあなたのもとには、毎日のようにけが人や病人がやってくる。",
+  "civilian": "ふつうの暮らしをしていたあなたも、今では畑を耕し、子どもたちに勉強を教えている。"
+ }
+}
