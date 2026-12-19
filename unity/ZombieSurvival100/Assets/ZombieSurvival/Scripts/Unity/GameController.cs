@@ -66,7 +66,7 @@ namespace ZombieSurvival.UnityView
         void BuildTitle()
         {
             titleScreen = UIKit.Fill(UIKit.Rect("Title", root));
-            var bgTex = UIKit.Tex("Backgrounds/bg_10_extraction") ?? UIKit.Tex("Side/9");
+            var bgTex = UIKit.Tex("Walk/bg_10_extraction") ?? UIKit.Tex("Backgrounds/bg_10_extraction") ?? UIKit.Tex("Side/9");
             if (bgTex != null) { var p = UIKit.Picture(titleScreen, bgTex); UIKit.Fill(p.rectTransform); p.color = new Color(0.45f, 0.4f, 0.5f); }
 
             var t = UIKit.Shadow(UIKit.Label(titleScreen, "ZOMBIE SURVIVAL 100", 110, UIKit.Hex("#ef4444"), TextAnchor.MiddleCenter));
