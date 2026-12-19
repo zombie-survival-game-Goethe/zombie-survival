@@ -296,6 +296,7 @@ namespace ZombieSurvival.UnityView
         {
             if (Engine == null || Engine.S.Status == Status.Title) return;
             var S = Engine.S;
+            if (KeyEsc()) { Aimer = null; resultAt = -1; ShowTitle(); return; } // Esc でタイトルへ（全画面でもやめられる）
 
             // 照準を動かす。スペースキーで撃つ
             if (Aimer != null)
@@ -391,6 +392,16 @@ namespace ZombieSurvival.UnityView
             if (tex != null) { float k = Mathf.Min(260f / tex.width, 150f / tex.height); itemIcon.rectTransform.sizeDelta = new Vector2(tex.width * k, tex.height * k); }
             skipAllBtn.gameObject.SetActive(S.FoundItems.Count > 1);
             skipAllBtn.GetComponentInChildren<Text>().text = $"残り{S.FoundItems.Count}個を全部捨てる";
+        }
+
+        static bool KeyEsc()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var k = UnityEngine.InputSystem.Keyboard.current;
+            return k != null && k.escapeKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.Escape);
+#endif
         }
 
         static bool KeyTab()
