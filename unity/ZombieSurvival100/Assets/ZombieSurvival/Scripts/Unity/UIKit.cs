@@ -27,6 +27,9 @@ namespace ZombieSurvival.UnityView
         public static readonly Color Purple = Hex("#6d28d9");
         public static readonly Color Yellow = Hex("#facc15");
 
+        // Play のたびに前回の読み込み結果を捨てる（Unity 6 の高速 Play ではstaticが残るため）
+        public static void ResetCaches() { texCache.Clear(); boundsCache.Clear(); }
+
         public static Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
 
         // Resources/Art/... の画像を読む（無ければ null）。ドット絵がぼやけないようにする

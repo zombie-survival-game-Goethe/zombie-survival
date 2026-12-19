@@ -14,6 +14,7 @@ namespace ZombieSurvival.UnityView
 
             var json = Resources.Load<TextAsset>("Data/gamedata");
             if (json == null) { Debug.LogError("Resources/Data/gamedata.json が見つかりません"); return; }
+            UIKit.ResetCaches();
             UIKit.Font = Resources.Load<Font>("Fonts/DotGothic16-Regular");
             if (UIKit.Font == null) UIKit.Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
