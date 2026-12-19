@@ -6,9 +6,10 @@ namespace UnityEngine {
   public class Behaviour : Component { public bool enabled; }
   public class MonoBehaviour : Behaviour { }
   public class GameObject : Object { public GameObject(string n, params Type[] t){} public T AddComponent<T>() where T:Component=>null; public T GetComponent<T>()=>default(T); public Transform transform=>null; public void SetActive(bool b){} }
-  public class Transform : Component { public void SetParent(Transform p,bool w){} public int childCount=>0; public Transform GetChild(int i)=>null; public void SetSiblingIndex(int i){} public void SetAsLastSibling(){} public Quaternion localRotation; }
+  public class Transform : Component { public void SetParent(Transform p,bool w){} public int childCount=>0; public Transform GetChild(int i)=>null; public void SetSiblingIndex(int i){} public void SetAsLastSibling(){} public Quaternion localRotation; public Vector3 localScale; }
   public class RectTransform : Transform { public Vector2 anchorMin,anchorMax,pivot,anchoredPosition,sizeDelta,offsetMin,offsetMax; }
   public struct Vector2 { public float x,y; public Vector2(float x,float y){this.x=x;this.y=y;} public static Vector2 zero, one; public static Vector2 operator+(Vector2 a,Vector2 b)=>a; public static Vector2 operator-(Vector2 a,Vector2 b)=>a; public static Vector2 operator*(Vector2 a,float b)=>a; public static Vector2 operator*(float b,Vector2 a)=>a; }
+  public struct Vector3 { public static Vector3 one; public static Vector3 operator*(Vector3 a,float b)=>a; }
   public struct Quaternion { public static Quaternion Euler(float x,float y,float z)=>default(Quaternion); }
   public struct Color { public float r,g,b,a; public Color(float r,float g,float b,float a=1){this.r=r;this.g=g;this.b=b;this.a=a;} public static Color white,black; }
   public struct Color32 { public byte r,g,b,a; public Color32(byte r,byte g,byte b,byte a){this.r=r;this.g=g;this.b=b;this.a=a;} }
@@ -18,7 +19,7 @@ namespace UnityEngine {
   public class Texture2D : Texture { public Texture2D(int w,int h,TextureFormat f,bool m){} public Color32[] GetPixels32()=>null; public void SetPixels32(Color32[] p){} public void Apply(){} }
   public class TextAsset : Object { public string text; } public class Font : Object {}
   public static class Resources { public static T Load<T>(string p) where T:Object=>null; public static T GetBuiltinResource<T>(string p) where T:Object=>null; }
-  public static class Mathf { public const float PI=3.14f; public static float Sin(float f)=>f; public static float Abs(float f)=>f; public static float Sqrt(float f)=>f; public static float Clamp01(float f)=>f; public static float Clamp(float f,float a,float b)=>f; public static float Lerp(float a,float b,float t)=>a; public static float Pow(float a,float b)=>a; public static float Round(float f)=>f; public static int RoundToInt(float f)=>0; public static float Min(float a,float b)=>a; public static int Min(int a,int b)=>a; public static float Floor(float f)=>f; public static float Exp(float f)=>f; }
+  public static class Mathf { public const float PI=3.14f; public static float Sin(float f)=>f; public static float Cos(float f)=>f; public static float Abs(float f)=>f; public static float Sqrt(float f)=>f; public static float Clamp01(float f)=>f; public static float Clamp(float f,float a,float b)=>f; public static float Lerp(float a,float b,float t)=>a; public static float Pow(float a,float b)=>a; public static float Round(float f)=>f; public static int RoundToInt(float f)=>0; public static float Min(float a,float b)=>a; public static int Min(int a,int b)=>a; public static float Floor(float f)=>f; public static float Exp(float f)=>f; }
   public enum KeyCode{Space} public static class Input { public static bool GetKeyDown(KeyCode k)=>false; }
   public static class Random { public static Vector2 insideUnitCircle; }
   public static class Time { public static float time, deltaTime; }

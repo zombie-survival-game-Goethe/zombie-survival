@@ -13,7 +13,8 @@ namespace ZombieSurvival.UnityView
         GameController ctl;
         GameEngine G => ctl.Engine;
         RectTransform content;            // 揺れ・倒れこみで動かす中身
-        RawImage bg, weapon, crosshair, vignette, flash, zombieTint;
+        RawImage bg, bgNew, weapon, crosshair, vignette, flash, zombieTint;
+        float walkPhase, walkTime; // 前に歩き続ける演出（0〜1をくり返す）
         readonly List<RawImage> enemyImgs = new List<RawImage>();
         readonly List<RawImage> dyingImgs = new List<RawImage>();
         Text hitText, topText, centerText;
@@ -44,7 +45,10 @@ namespace ZombieSurvival.UnityView
 
             content = UIKit.Fill(UIKit.Rect("Content", root));
             content.pivot = new Vector2(0.5f, 0.5f);
-            bg = UIKit.Picture(content, null, "Background"); UIKit.Fill(bg.rectTransform, -24); // 揺れても端が見えないよう少し大きく
+            // 背景は2枚重ね：奥の1枚がじわじわ大きくなり、上の1枚が等倍から薄く出てきて入れ替わる → ずっと前に進んで見える
+            bg = UIKit.Picture(content, null, "Background"); UIKit.Fill(bg.rectTransform, -24);
+            bgNew = UIKit.Picture(content, null, "BackgroundNext"); UIKit.Fill(bgNew.rectTransform, -24);
+            foreach (var b in new[] { bg, bgNew }) b.rectTransform.pivot = new Vector2(0.5f, VanishY);
 
             for (int i = 0; i < 5; i++) { enemyImgs.Add(MakeVirtual("Enemy" + i)); dyingImgs.Add(MakeVirtual("Dying" + i)); }
 
@@ -125,10 +129,19 @@ namespace ZombieSurvival.UnityView
 
             // 背景：ステージ（拠点ではセーフルーム、ボス戦は脱出地点）
             string bgKey = S.Status == Status.Shelter ? "bg_shelter" : Ctl.BgKeys[S.Status == Status.Boss ? 9 : S.StageIndex];
-            var bgTex = UIKit.Tex("Backgrounds/" + bgKey) ?? UIKit.Tex("Side/" + (S.Status == Status.Boss ? 9 : S.StageIndex));
-            bg.texture = bgTex;
-            float breathe = Mathf.Sin(now * 1.3f) * 4;
-            bg.rectTransform.anchoredPosition = new Vector2(0, breathe);
+            var bgTex = UIKit.Tex("Walk/" + bgKey) ?? UIKit.Tex("Backgrounds/" + bgKey) ?? UIKit.Tex("Side/" + (S.Status == Status.Boss ? 9 : S.StageIndex));
+            bg.texture = bgTex; bgNew.texture = bgTex;
+            bool walking = S.Status == Status.Explore && deathAt < 0;
+            if (walking) { walkPhase += Time.deltaTime / WalkPeriod; walkTime += Time.deltaTime; if (walkPhase >= 1) walkPhase -= 1; }
+            float p = walkPhase;
+            bg.rectTransform.localScale = Vector3.one * (1 + WalkZoom * (1 + p));
+            bgNew.rectTransform.localScale = Vector3.one * (1 + WalkZoom * p);
+            bgNew.color = new Color(1, 1, 1, p);
+            // 歩く揺れ：一歩ごとに上下、二歩で左右
+            float step = walking ? walkTime * StepsPerSec * Mathf.PI : 0;
+            Vector2 bob = walking ? new Vector2(Mathf.Sin(step) * 5, -Mathf.Abs(Mathf.Cos(step)) * 8 + 4) : new Vector2(0, Mathf.Sin(now * 1.3f) * 4);
+            bg.rectTransform.anchoredPosition = bob; bgNew.rectTransform.anchoredPosition = bob;
+            walkBob = bob;
 
             // 敵
             bool boss = S.Status == Status.Boss;
@@ -253,13 +266,13 @@ namespace ZombieSurvival.UnityView
         void DrawWeapon(float now)
         {
             var S = G.S;
-            bool show = (S.Status == Status.Encounter || S.Status == Status.Boss) && deathAt < 0;
+            bool show = (S.Status == Status.Encounter || S.Status == Status.Boss || S.Status == Status.Explore) && deathAt < 0; // 歩いている間も武器を構える
             if (!show) { weapon.enabled = false; return; }
             string w = ctl.Aimer?.Weapon ?? new[] { "rocket_launcher", "shotgun", "handgun" }.FirstOrDefaultOwned(S);
             string key = w == "handgun" ? "wp_handgun" : w == "shotgun" ? "wp_shotgun" : w == "rocket_launcher" ? "wp_rocket" : "wp_fists";
             var tex = UIKit.Tex("Weapons/" + key);
             float kick = now - flashAt < 0.12f ? 14 : 0;
-            float bob = Mathf.Sin(now * 2.2f) * 3;
+            float bob = Mathf.Sin(now * 2.2f) * 3 - walkBob.y * 0.6f;
             if (tex != null) PutVirtual(weapon, tex, new Box(300, 180 + bob + kick, 180, 140));
             else
             {
@@ -326,6 +339,10 @@ namespace ZombieSurvival.UnityView
             t.SetPixels32(px); t.Apply();
             return t;
         }
+
+        // 歩きの速さ・ズームの強さ・消失点（道の先）の高さ。絵に合わせて調整する
+        const float WalkPeriod = 2.2f, WalkZoom = 0.18f, StepsPerSec = 1.8f, VanishY = 0.55f;
+        Vector2 walkBob;
 
         static class Ctl
         {
