@@ -21,7 +21,7 @@ namespace ZombieSurvival.UnityView
         MinigameView mini;
         string pendingWeapon; bool pendingBoss;   // 武器を選んで、手動か自動かを選んでいる途中
         Image dim;                                // カバンを開いた時の暗い幕
-        RectTransform itemBox; Text itemTitle, itemName, itemDesc; RawImage itemIcon; Button takeBtn, dropBtn, skipAllBtn;
+        RectTransform itemBox; Text itemTitle, itemName, itemDesc, itemSize; RawImage itemIcon; Button takeBtn, dropBtn, skipAllBtn;
         string itemKey;
         Sfx sfx;
         Text phaseText, goldText, statText, logText, toastText, resultTitle, resultBody;
@@ -149,12 +149,13 @@ namespace ZombieSurvival.UnityView
 
             // 左上：HP（10コマ）・汚染・空腹
             var st = HudPanel(gameScreen, "Status", 24, 24, 470, 170);
-            var hpLabel = UIKit.Shadow(UIKit.Label(st.transform, "HP", 34, Color.white, TextAnchor.MiddleLeft));
-            UIKit.Place(hpLabel.rectTransform, 18, 10, 80, 44);
-            // HP：左に「73/100」、右にバー
-            hpText = UIKit.Shadow(UIKit.Label(st.transform, "", 30, Color.white, TextAnchor.MiddleLeft));
-            UIKit.Place(hpText.rectTransform, 78, 10, 150, 44);
-            Bar(st.transform, 220, 20, 230, 24, UIKit.Hex("#dc2626"), out hpFill);
+            // HP：汚染・空腹と同じ並び（アイコン・名前・右に数字・下にバー）
+            Icon(st.transform, "icon_hp", "HP", 16, 16, 40, UIKit.Hex("#f87171"));
+            var hpLabel = UIKit.Shadow(UIKit.Label(st.transform, "HP", 28, Color.white, TextAnchor.MiddleLeft));
+            UIKit.Place(hpLabel.rectTransform, 64, 12, 90, 40);
+            hpText = UIKit.Shadow(UIKit.Label(st.transform, "", 28, UIKit.Hex("#f87171"), TextAnchor.MiddleRight));
+            UIKit.Place(hpText.rectTransform, 250, 8, 200, 34);
+            Bar(st.transform, 160, 42, 290, 10, UIKit.Hex("#dc2626"), out hpFill);
             Icon(st.transform, "icon_bio", "汚", 16, 66, 40, UIKit.Hex("#4ade80"));
             var inf = UIKit.Shadow(UIKit.Label(st.transform, "汚染", 28, Color.white, TextAnchor.MiddleLeft));
             UIKit.Place(inf.rectTransform, 64, 62, 90, 40);
@@ -211,32 +212,35 @@ namespace ZombieSurvival.UnityView
             UIKit.Fill(logText.rectTransform, 10);
 
             // カバン：開くと左に出て、ほかの画面は暗くなる（暗いところを押すと閉じる）
-            dim = UIKit.Panel(gameScreen, "Dim", new Color(0, 0, 0, 0.65f), false);
+            dim = UIKit.Panel(gameScreen, "Dim", new Color(0, 0, 0, 0.6f), false);
             UIKit.Fill(dim.rectTransform);
-            dim.gameObject.AddComponent<Button>().onClick.AddListener(() => bagOpen = false);
+            dim.raycastTarget = false; // 暗くするだけ。下のボタンはそのまま押せる
+            dim.transform.SetSiblingIndex(blood.transform.GetSiblingIndex() + 1);
             bag = BagView.Create(gameScreen, this, 24, 270, 630, 520);
             bagRoot = bag.GetComponent<RectTransform>();
             bagRoot.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.95f);
 
             // 見つけたアイテム：真ん中の箱で「取る／捨てる」
             var ib = UIKit.Panel(gameScreen, "ItemBox", new Color(0.04f, 0.03f, 0.06f, 0.95f));
-            itemBox = UIKit.Place(ib.rectTransform, 680, 230, 560, 470);
+            itemBox = UIKit.Place(ib.rectTransform, 670, 200, 620, 560);
             var ibo = ib.GetComponent<Outline>(); ibo.effectColor = new Color(0.4f, 0.85f, 0.5f, 0.9f); ibo.effectDistance = new Vector2(3, -3);
             itemTitle = UIKit.Shadow(UIKit.Label(itemBox, "", 30, UIKit.Hex("#86efac"), TextAnchor.MiddleCenter));
-            UIKit.Place(itemTitle.rectTransform, 0, 12, 560, 44);
+            UIKit.Place(itemTitle.rectTransform, 0, 12, 620, 44);
             itemIcon = UIKit.Picture(itemBox, null, "Icon");
             itemIcon.rectTransform.anchorMin = itemIcon.rectTransform.anchorMax = new Vector2(0.5f, 1); itemIcon.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            itemIcon.rectTransform.anchoredPosition = new Vector2(0, -150);
+            itemIcon.rectTransform.anchoredPosition = new Vector2(0, -145);
             itemName = UIKit.Shadow(UIKit.Label(itemBox, "", 34, UIKit.Yellow, TextAnchor.MiddleCenter));
-            UIKit.Place(itemName.rectTransform, 0, 236, 560, 46);
+            UIKit.Place(itemName.rectTransform, 0, 232, 620, 46);
             itemDesc = UIKit.Label(itemBox, "", 22, UIKit.TextMain, TextAnchor.UpperCenter);
-            UIKit.Place(itemDesc.rectTransform, 30, 286, 500, 70);
+            UIKit.Place(itemDesc.rectTransform, 30, 282, 560, 100);   // 説明は3行まで入る
+            itemSize = UIKit.Label(itemBox, "", 22, UIKit.TextSub, TextAnchor.MiddleCenter);
+            UIKit.Place(itemSize.rectTransform, 0, 386, 620, 32);     // 大きさは別の行に
             takeBtn = UIKit.Button(itemBox, "取る", UIKit.Green, () => { if (!Engine.TakeFoundItem()) bagOpen = true; AfterAction(); }, 28);
-            UIKit.Place(takeBtn.GetComponent<RectTransform>(), 40, 368, 230, 56);
+            UIKit.Place(takeBtn.GetComponent<RectTransform>(), 50, 432, 250, 58);
             dropBtn = UIKit.Button(itemBox, "捨てる", UIKit.Slate, () => { Engine.DiscardFoundItem(); AfterAction(); }, 28);
-            UIKit.Place(dropBtn.GetComponent<RectTransform>(), 290, 368, 230, 56);
+            UIKit.Place(dropBtn.GetComponent<RectTransform>(), 320, 432, 250, 58);
             skipAllBtn = UIKit.Button(itemBox, "", new Color(0.2f, 0.2f, 0.25f, 1), () => { Engine.SkipFoundItems(); AfterAction(); }, 18);
-            UIKit.Place(skipAllBtn.GetComponent<RectTransform>(), 180, 430, 200, 32);
+            UIKit.Place(skipAllBtn.GetComponent<RectTransform>(), 200, 506, 220, 36);
 
             mini = MinigameView.Create(gameScreen, this);
 
@@ -330,7 +334,7 @@ namespace ZombieSurvival.UnityView
             int ph = S.Status == Status.Shelter ? S.Phase - 1 : Math.Min(S.Phase, 100);
             phaseText.text = $"PHASE <color=#ef4444>{ph:000}</color> / 100";
             stageText.text = S.Status == Status.Shelter ? "セーフルーム" : stage.Name;
-            hpText.text = $"{S.Hp}<size=22>/{S.MaxHp}</size>";
+            hpText.text = $"{S.Hp}/{S.MaxHp}";
             hpFill.anchorMax = new Vector2(Mathf.Clamp01(S.Hp / (float)S.MaxHp), 1);
             hpFill.GetComponent<Image>().color = S.Hp > 30 ? UIKit.Hex("#dc2626") : UIKit.Hex("#f43f5e"); // 少ない時は明るく
             infText.text = $"{S.Infection}%";
@@ -357,7 +361,7 @@ namespace ZombieSurvival.UnityView
 
             // カバン：開いた時（後ろを暗く）と、お店の時に左に出す
             if (KeyTab()) bagOpen = !bagOpen;
-            if (Aimer != null) bagOpen = false;
+            if (S.Status == Status.Shelter) bagOpen = false;   // お店に着いたら「開きっぱなし」は終わり（お店ではカバンが出る）
             bagRoot.gameObject.SetActive(bagOpen || S.Status == Status.Shelter);
             dim.gameObject.SetActive(bagOpen);
             UpdateItemBox();
@@ -380,7 +384,8 @@ namespace ZombieSurvival.UnityView
             var f0 = S.FoundItems[0]; var d = data.Items[f0.Id];
             itemTitle.text = S.FoundItems.Count > 1 ? $"アイテムを見つけた！（残り{S.FoundItems.Count}個）" : "アイテムを見つけた！";
             itemName.text = f0.Id == "ammo" && f0.Count > 0 ? $"弾薬 ×{f0.Count}" : d.Name;
-            itemDesc.text = UIKit.Plain(d.Desc) + $"\n<color=#94a3b8>大きさ {d.W}×{d.H}マス</color>";
+            itemDesc.text = UIKit.Plain(d.Desc);
+            itemSize.text = $"大きさ {d.W}×{d.H}マス";
             var tex = UIKit.Tex("Items/" + f0.Id);
             itemIcon.texture = tex; itemIcon.enabled = tex != null;
             if (tex != null) { float k = Mathf.Min(260f / tex.width, 150f / tex.height); itemIcon.rectTransform.sizeDelta = new Vector2(tex.width * k, tex.height * k); }

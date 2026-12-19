@@ -6,7 +6,7 @@ namespace UnityEngine {
   public class Behaviour : Component { public bool enabled; }
   public class MonoBehaviour : Behaviour { }
   public class GameObject : Object { public GameObject(string n, params Type[] t){} public T AddComponent<T>() where T:Component=>null; public T GetComponent<T>()=>default(T); public Transform transform=>null; public void SetActive(bool b){} }
-  public class Transform : Component { public void SetParent(Transform p,bool w){} public int childCount=>0; public Transform GetChild(int i)=>null; public void SetSiblingIndex(int i){} public void SetAsLastSibling(){} public Quaternion localRotation; public Vector3 localScale; }
+  public class Transform : Component { public void SetParent(Transform p,bool w){} public int childCount=>0; public Transform GetChild(int i)=>null; public void SetSiblingIndex(int i){} public int GetSiblingIndex()=>0; public void SetAsLastSibling(){} public Quaternion localRotation; public Vector3 localScale; }
   public class RectTransform : Transform { public Vector2 anchorMin,anchorMax,pivot,anchoredPosition,sizeDelta,offsetMin,offsetMax; }
   public struct Vector2 { public float x,y; public Vector2(float x,float y){this.x=x;this.y=y;} public static Vector2 zero, one; public static Vector2 operator+(Vector2 a,Vector2 b)=>a; public static Vector2 operator-(Vector2 a,Vector2 b)=>a; public static Vector2 operator*(Vector2 a,float b)=>a; public static Vector2 operator*(float b,Vector2 a)=>a; }
   public struct Vector3 { public static Vector3 one; public static Vector3 operator*(Vector3 a,float b)=>a; }
