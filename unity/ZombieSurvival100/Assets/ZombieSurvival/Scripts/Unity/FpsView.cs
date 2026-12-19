@@ -271,9 +271,12 @@ namespace ZombieSurvival.UnityView
             string w = ctl.Aimer?.Weapon ?? new[] { "rocket_launcher", "shotgun", "handgun" }.FirstOrDefaultOwned(S);
             string key = w == "handgun" ? "wp_handgun" : w == "shotgun" ? "wp_shotgun" : w == "rocket_launcher" ? "wp_rocket" : "wp_fists";
             var tex = UIKit.Tex("Weapons/" + key);
-            float kick = now - flashAt < 0.12f ? 14 : 0;
+            // 撃った反動：一瞬下がって戻る（ロケットは大きく）
+            float kt = now - flashAt, kickPow = w == "rocket_launcher" ? 26 : w == "shotgun" ? 18 : 10;
+            float kick = kt < 0.18f ? kickPow * (1 - kt / 0.18f) : 0;
             float bob = Mathf.Sin(now * 2.2f) * 3 - walkBob.y * 0.6f;
-            if (tex != null) PutVirtual(weapon, tex, new Box(300, 180 + bob + kick, 180, 140));
+            // 武器の絵は画面いっぱいの大きさ（手が画面の端から入ってくる絵）で、透明な部分に背景が見える
+            if (tex != null) PutVirtual(weapon, tex, new Box(-12 + walkBob.x * 0.8 + kick * 0.4, -10 + bob + kick, Aim.ViewW + 24, Aim.ViewH + 20));
             else
             {
                 // 武器の絵がまだ無い時は、カバンのアイコンを大きくして右下に出す

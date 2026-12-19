@@ -35,7 +35,7 @@ namespace ZombieSurvival.UnityView
             if (texCache.TryGetValue(path, out var t)) return t;
             t = Resources.Load<Texture2D>("Art/" + path);
             // 歩くたびにズームする背景はなめらかに、それ以外のドット絵はくっきり
-            if (t != null) { t.filterMode = path.StartsWith("Walk/") ? FilterMode.Bilinear : FilterMode.Point; t.wrapMode = TextureWrapMode.Clamp; }
+            if (t != null) { t.filterMode = (path.StartsWith("Walk/") || path.StartsWith("Weapons/")) ? FilterMode.Bilinear : FilterMode.Point; t.wrapMode = TextureWrapMode.Clamp; }
             texCache[path] = t;
             return t;
         }
