@@ -139,7 +139,7 @@ namespace ZombieSurvival.UnityView
             bgNew.color = new Color(1, 1, 1, p);
             // 歩く揺れ：一歩ごとに上下、二歩で左右
             float step = walking ? walkTime * StepsPerSec * Mathf.PI : 0;
-            Vector2 bob = walking ? new Vector2(Mathf.Sin(step) * 5, -Mathf.Abs(Mathf.Cos(step)) * 8 + 4) : new Vector2(0, Mathf.Sin(now * 1.3f) * 4);
+            Vector2 bob = walking ? new Vector2(Mathf.Sin(step) * 3, -Mathf.Abs(Mathf.Cos(step)) * 5 + 2.5f) : new Vector2(0, Mathf.Sin(now * 1.3f) * 4);
             bg.rectTransform.anchoredPosition = bob; bgNew.rectTransform.anchoredPosition = bob;
             walkBob = bob;
 
@@ -348,7 +348,7 @@ namespace ZombieSurvival.UnityView
         }
 
         // 歩きの速さ・ズームの強さ・消失点（道の先）の高さ。絵に合わせて調整する
-        const float WalkPeriod = 2.2f, WalkZoom = 0.18f, StepsPerSec = 1.8f, VanishY = 0.55f;
+        const float WalkPeriod = 5.5f, WalkZoom = 0.12f, StepsPerSec = 1.3f, VanishY = 0.55f; // ゆっくり進む（酔いにくく）
         Vector2 walkBob;
 
         static class Ctl
