@@ -25,6 +25,8 @@ namespace ZombieSurvival.UnityView
         float encounterStart, hurtAt = -9, shotAt = -9, killAt = -9, deathAt = -1, flashAt = -9;
         AimZone shotZone; Vector2 shotPos;
         public Box? BodyBox { get; private set; }
+        public Texture CurrentBg => bg != null ? bg.texture : null;
+        public Texture CrosshairTex => crosshair != null ? crosshair.texture : null;
         string itemsKey;
 
         public static FpsView Create(Transform parent, GameController ctl, float x, float y, float w, float h)
@@ -168,14 +170,8 @@ namespace ZombieSurvival.UnityView
             // 照準と命中表示
             var am = ctl.Aimer;
             bool idleCross = am == null && (S.Status == Status.Encounter || S.Status == Status.Boss || S.Status == Status.Explore) && deathAt < 0;
-            crosshair.enabled = am != null || idleCross;
+            crosshair.enabled = idleCross;
             if (idleCross) { crosshair.color = new Color(1, 1, 1, 0.55f); PutVirtual(crosshair, crosshair.texture, new Box(Aim.ViewW / 2 - 12, Aim.ViewH / 2 - 12, 24, 24)); }
-            if (am != null)
-            {
-                var z = Aim.Zone(am.X, am.Y, BodyBox, boss);
-                crosshair.color = z == AimZone.Crit || z == AimZone.Head ? UIKit.Hex("#f87171") : z == AimZone.Body ? UIKit.Hex("#fde68a") : UIKit.Hex("#e2e8f0");
-                PutVirtual(crosshair, crosshair.texture, new Box(am.X - 18, am.Y - 18, 36, 36));
-            }
             float st = now - shotAt;
             hitText.enabled = st < 0.7f;
             if (hitText.enabled)
@@ -257,7 +253,7 @@ namespace ZombieSurvival.UnityView
         }
 
         // FPS用の正面の絵（Art/Enemies/en_*）があれば使い、無ければ横向きのドット絵（Art/EnemiesSide/en_*）を大きくして使う
-        static Texture2D EnemyTex(string type, out bool own)
+        public static Texture2D EnemyTex(string type, out bool own)
         {
             string key = type == "normal" ? "zombie" : type;
             var t = UIKit.Tex("Enemies/en_" + key);

@@ -18,6 +18,9 @@ namespace ZombieSurvival.UnityView
         RectTransform root, titleScreen, gameScreen, resultScreen, actions;
         FpsView view;
         BagView bag;
+        MinigameView mini;
+        bool autoAim;
+        Text aimModeText;
         Sfx sfx;
         Text phaseText, goldText, statText, logText, toastText, resultTitle, resultBody;
         RectTransform hpFill, hungerFill, infFill;
@@ -167,6 +170,12 @@ namespace ZombieSurvival.UnityView
             var bagBtn = UIKit.Button(gameScreen, "カバン [Tab]", new Color(0.03f, 0.03f, 0.05f, 0.8f), ToggleBag, 22);
             UIKit.Place(bagBtn.GetComponent<RectTransform>(), 24, 206, 200, 46);
 
+            // 照準の手動／自動（自動＝ミニゲームなしで、いつも最低保証の胴体ヒット）
+            autoAim = PlayerPrefs.GetInt("autoAim", 0) == 1;
+            var aimBtn = UIKit.Button(gameScreen, "", new Color(0.03f, 0.03f, 0.05f, 0.8f), () => { autoAim = !autoAim; PlayerPrefs.SetInt("autoAim", autoAim ? 1 : 0); AfterAction(); }, 22);
+            UIKit.Place(aimBtn.GetComponent<RectTransform>(), 232, 206, 262, 46);
+            aimModeText = aimBtn.GetComponentInChildren<Text>();
+
             // 上の真ん中：PHASE 027 / 100 とステージ名
             var ph = HudPanel(gameScreen, "Phase", 760, 24, 400, 64);
             phaseText = UIKit.Shadow(UIKit.Label(ph.transform, "", 36, Color.white, TextAnchor.MiddleCenter));
@@ -209,6 +218,8 @@ namespace ZombieSurvival.UnityView
             bag = BagView.Create(gameScreen, this, 1270, 108, 630, 520);
             bagRoot = bag.GetComponent<RectTransform>();
             bagRoot.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.92f);
+
+            mini = MinigameView.Create(gameScreen, this);
 
             toastText = UIKit.Shadow(UIKit.Label(gameScreen, "", 34, Color.white, TextAnchor.MiddleCenter));
             UIKit.Place(toastText.rectTransform, 460, 820, 1000, 60);
@@ -270,7 +281,7 @@ namespace ZombieSurvival.UnityView
                 if (!valid) Aimer = null;
                 else
                 {
-                    Aimer.Update(Time.deltaTime, view.BodyBox, Engine.AimSpeed, data.AimNearHead);
+                    Aimer.Update(Time.deltaTime, mini.BodyBox, Engine.AimSpeed, data.AimNearHead);
                     if (FirePressed()) FireAim();
                 }
             }
@@ -309,6 +320,7 @@ namespace ZombieSurvival.UnityView
             hungerFill.anchorMax = new Vector2(Mathf.Clamp01(S.Hunger / (float)S.MaxHunger), 1);
             goldText.text = $"{S.Gold:N0} G";
             enemyText.text = view.TopLine();
+            aimModeText.text = autoAim ? "照準：自動（確実に胴体）" : "照準：手動（ミニゲーム）";
 
             // 右下：今構えている武器と弾の数
             string w = Aimer?.Weapon ?? new[] { "rocket_launcher", "shotgun", "handgun" }.FirstOrDefault(S.Has);
@@ -446,21 +458,24 @@ namespace ZombieSurvival.UnityView
 
         void ChooseWeapon(string weapon, bool boss)
         {
-            if (!Engine.NeedsAim(weapon))
+            if (!Engine.NeedsAim(weapon) || autoAim)
             {
-                // ロケットランチャーは爆発するので狙わなくてよい
+                // ロケットランチャーは爆発するので狙わなくてよい。自動のときは最低保証の胴体ヒット
+                if (Engine.NeedsAim(weapon)) view.ShowShot(AimZone.Body, Aim.ViewW / 2, Aim.ViewH * 0.45);
                 if (boss) Engine.BossAttack(weapon, AimZone.Body); else Engine.Fight(weapon, AimZone.Body);
                 return;
             }
             Aimer = new Aimer(weapon, boss, aimRng);
+            mini.Open(Engine.S.CurrentEnemy?.Type, boss, view.CurrentBg, view.CrosshairTex);
         }
 
         public void FireAim()
         {
             if (Aimer == null) return;
             var a = Aimer; Aimer = null;
-            var zone = Aim.Zone(a.X, a.Y, view.BodyBox, a.BossMode);
-            view.ShowShot(zone, a.X, a.Y);
+            var zone = Aim.Zone(a.X, a.Y, mini.BodyBox, a.BossMode);
+            mini.ShowResult(zone, a.X, a.Y);
+            view.ShowShot(zone, Aim.ViewW / 2, Aim.ViewH * 0.45);
             if (a.BossMode) Engine.BossAttack(a.Weapon, zone); else Engine.Fight(a.Weapon, zone);
             AfterAction();
         }

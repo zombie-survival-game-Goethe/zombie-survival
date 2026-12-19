@@ -2,7 +2,7 @@
 using System;
 namespace UnityEngine {
   public class Object { public string name; public static void Destroy(Object o){} public static T FindAnyObjectByType<T>() where T:Object=>null; public static implicit operator bool(Object o)=>o!=null; }
-  public class Component : Object { public Transform transform=>null; public GameObject gameObject=>null; public T GetComponent<T>()=>default(T); }
+  public class Component : Object { public Transform transform=>null; public GameObject gameObject=>null; public T GetComponent<T>()=>default(T); public T GetComponentInChildren<T>()=>default(T); }
   public class Behaviour : Component { public bool enabled; }
   public class MonoBehaviour : Behaviour { }
   public class GameObject : Object { public GameObject(string n, params Type[] t){} public T AddComponent<T>() where T:Component=>null; public T GetComponent<T>()=>default(T); public Transform transform=>null; public void SetActive(bool b){} }
@@ -25,6 +25,7 @@ namespace UnityEngine {
   public static class Time { public static float time, deltaTime; }
   public static class Application { public static int targetFrameRate; public static void Quit(){} public static void Quit(int c){} }
   public enum CameraClearFlags{SolidColor} public class Camera : Behaviour { public static Camera main; public CameraClearFlags clearFlags; public Color backgroundColor; }
+  public static class PlayerPrefs { public static int GetInt(string k,int d)=>d; public static void SetInt(string k,int v){} }
   public static class Debug { public static void LogError(object o){} }
   public enum RuntimeInitializeLoadType{AfterSceneLoad} public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t){} }
   public class AudioClip : Object { public static AudioClip Create(string n,int l,int c,int f,bool s)=>null; public bool SetData(float[] d,int o)=>true; }
