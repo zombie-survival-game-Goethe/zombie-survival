@@ -101,7 +101,6 @@ namespace ZombieSurvival.UnityView
 
         // ===== ゲーム画面 =====
         // ===== ゲーム画面：一人称の画面いっぱいに、情報（HUD）を重ねる =====
-        Image[] hpSegs;
         RectTransform bagRoot;
         bool bagOpen;
         RawImage weaponIcon, blood;
@@ -147,12 +146,10 @@ namespace ZombieSurvival.UnityView
             var st = HudPanel(gameScreen, "Status", 24, 24, 470, 170);
             var hpLabel = UIKit.Shadow(UIKit.Label(st.transform, "HP", 34, Color.white, TextAnchor.MiddleLeft));
             UIKit.Place(hpLabel.rectTransform, 18, 10, 80, 44);
-            hpSegs = new Image[10];
-            for (int i = 0; i < 10; i++)
-            {
-                hpSegs[i] = UIKit.Panel(st.transform, "Hp" + i, UIKit.Hex("#dc2626"), false);
-                UIKit.Place(hpSegs[i].rectTransform, 100 + i * 35, 16, 28, 32);
-            }
+            // HP：左に「73/100」、右にバー
+            hpText = UIKit.Shadow(UIKit.Label(st.transform, "", 30, Color.white, TextAnchor.MiddleLeft));
+            UIKit.Place(hpText.rectTransform, 78, 10, 150, 44);
+            Bar(st.transform, 220, 20, 230, 24, UIKit.Hex("#dc2626"), out hpFill);
             Icon(st.transform, "icon_bio", "汚", 16, 66, 40, UIKit.Hex("#4ade80"));
             var inf = UIKit.Shadow(UIKit.Label(st.transform, "汚染", 28, Color.white, TextAnchor.MiddleLeft));
             UIKit.Place(inf.rectTransform, 64, 62, 90, 40);
@@ -303,8 +300,9 @@ namespace ZombieSurvival.UnityView
             int ph = S.Status == Status.Shelter ? S.Phase - 1 : Math.Min(S.Phase, 100);
             phaseText.text = $"PHASE <color=#ef4444>{ph:000}</color> / 100";
             stageText.text = S.Status == Status.Shelter ? "セーフルーム" : stage.Name;
-            for (int i = 0; i < hpSegs.Length; i++)
-                hpSegs[i].color = S.Hp > i * 10 ? (S.Hp >= (i + 1) * 10 ? UIKit.Hex("#dc2626") : UIKit.Hex("#f87171")) : new Color(0.25f, 0.06f, 0.06f, 0.9f);
+            hpText.text = $"{S.Hp}<size=22>/{S.MaxHp}</size>";
+            hpFill.anchorMax = new Vector2(Mathf.Clamp01(S.Hp / (float)S.MaxHp), 1);
+            hpFill.GetComponent<Image>().color = S.Hp > 30 ? UIKit.Hex("#dc2626") : UIKit.Hex("#f43f5e"); // 少ない時は明るく
             infText.text = $"{S.Infection}%";
             infFill.anchorMax = new Vector2(Mathf.Clamp01(S.Infection / 100f), 1);
             hungerText.text = $"{Mathf.RoundToInt(100f * S.Hunger / S.MaxHunger)}%";
