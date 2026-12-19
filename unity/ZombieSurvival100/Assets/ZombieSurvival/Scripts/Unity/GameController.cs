@@ -100,52 +100,124 @@ namespace ZombieSurvival.UnityView
         }
 
         // ===== ゲーム画面 =====
+        // ===== ゲーム画面：一人称の画面いっぱいに、情報（HUD）を重ねる =====
+        Image[] hpSegs;
+        RectTransform bagRoot;
+        bool bagOpen;
+        RawImage weaponIcon, blood;
+        Text ammoText, enemyText, stageText;
+
+        static Image HudPanel(Transform parent, string name, float x, float y, float w, float h)
+        {
+            var p = UIKit.Panel(parent, name, new Color(0.03f, 0.03f, 0.05f, 0.72f));
+            UIKit.Place(p.rectTransform, x, y, w, h);
+            var o = p.GetComponent<Outline>(); o.effectColor = new Color(0.8f, 0.8f, 0.85f, 0.55f); o.effectDistance = new Vector2(2, -2);
+            return p;
+        }
+
+        // アイコン（Art/UI の画像。無い時は文字で代わりに出す）
+        static void Icon(Transform parent, string key, string fallback, float x, float y, float size, Color col)
+        {
+            var tex = UIKit.Tex("UI/" + key);
+            if (tex != null) { var r = UIKit.Picture(parent, tex, key); UIKit.Place(r.rectTransform, x, y, size, size); }
+            else { var t = UIKit.Label(parent, fallback, (int)(size * 0.7f), col, TextAnchor.MiddleCenter); UIKit.Place(t.rectTransform, x, y, size, size); }
+        }
+
+        static void Bar(Transform parent, float x, float y, float w, float h, Color col, out RectTransform fill)
+        {
+            var bg = UIKit.Panel(parent, "Bar", new Color(0.12f, 0.12f, 0.14f, 0.9f), false);
+            UIKit.Place(bg.rectTransform, x, y, w, h);
+            var f = UIKit.Panel(bg.transform, "Fill", col, false);
+            fill = f.rectTransform; fill.anchorMin = Vector2.zero; fill.anchorMax = Vector2.one; fill.offsetMin = fill.offsetMax = Vector2.zero;
+        }
+
         void BuildGame()
         {
             gameScreen = UIKit.Fill(UIKit.Rect("Game", root));
+            gameScreen.gameObject.AddComponent<RectMask2D>();
 
-            // 上の情報バー
-            var hud = UIKit.Panel(gameScreen, "Hud", UIKit.PanelBg);
-            UIKit.Place(hud.rectTransform, 20, 16, 1880, 84);
-            phaseText = UIKit.Label(hud.transform, "", 30, Color.white, TextAnchor.MiddleLeft);
-            UIKit.Place(phaseText.rectTransform, 20, 0, 400, 84);
-            MakeBar(hud.transform, 430, "HP", UIKit.Hex("#dc2626"), out hpFill, out hpText);
-            MakeBar(hud.transform, 760, "空腹", UIKit.Hex("#d97706"), out hungerFill, out hungerText);
-            MakeBar(hud.transform, 1090, "汚染", UIKit.Hex("#16a34a"), out infFill, out infText);
-            goldText = UIKit.Label(hud.transform, "", 30, UIKit.Yellow, TextAnchor.MiddleRight);
-            UIKit.Place(goldText.rectTransform, 1420, 0, 440, 84);
+            // 一人称の画面（480×320 を4倍。上下を少しはみ出させて 16:9 の画面いっぱいに）
+            view = FpsView.Create(gameScreen, this, 0, -100, 1920, 1280);
 
-            view = FpsView.Create(gameScreen, this, 20, 116, 1230, 820); // 480×320 の比率（3:2）
+            // 画面のふちの血しぶき（体力が減るほど濃くなる）
+            blood = UIKit.Picture(gameScreen, UIKit.Tex("UI/blood_frame"), "Blood");
+            UIKit.Fill(blood.rectTransform);
 
-            statText = UIKit.Label(gameScreen, "", 20, UIKit.TextSub, TextAnchor.MiddleLeft);
-            UIKit.Place(statText.rectTransform, 24, 940, 1226, 30);
+            // 左上：HP（10コマ）・汚染・空腹
+            var st = HudPanel(gameScreen, "Status", 24, 24, 470, 170);
+            var hpLabel = UIKit.Shadow(UIKit.Label(st.transform, "HP", 34, Color.white, TextAnchor.MiddleLeft));
+            UIKit.Place(hpLabel.rectTransform, 18, 10, 80, 44);
+            hpSegs = new Image[10];
+            for (int i = 0; i < 10; i++)
+            {
+                hpSegs[i] = UIKit.Panel(st.transform, "Hp" + i, UIKit.Hex("#dc2626"), false);
+                UIKit.Place(hpSegs[i].rectTransform, 100 + i * 35, 16, 28, 32);
+            }
+            Icon(st.transform, "icon_bio", "汚", 16, 66, 40, UIKit.Hex("#4ade80"));
+            var inf = UIKit.Shadow(UIKit.Label(st.transform, "汚染", 28, Color.white, TextAnchor.MiddleLeft));
+            UIKit.Place(inf.rectTransform, 64, 62, 90, 40);
+            infText = UIKit.Shadow(UIKit.Label(st.transform, "", 28, UIKit.Hex("#4ade80"), TextAnchor.MiddleRight));
+            UIKit.Place(infText.rectTransform, 330, 58, 120, 34);
+            Bar(st.transform, 160, 92, 290, 10, UIKit.Hex("#22c55e"), out infFill);
+            Icon(st.transform, "icon_food", "食", 16, 116, 40, UIKit.Hex("#facc15"));
+            var hun = UIKit.Shadow(UIKit.Label(st.transform, "空腹", 28, Color.white, TextAnchor.MiddleLeft));
+            UIKit.Place(hun.rectTransform, 64, 112, 90, 40);
+            hungerText = UIKit.Shadow(UIKit.Label(st.transform, "", 28, UIKit.Hex("#facc15"), TextAnchor.MiddleRight));
+            UIKit.Place(hungerText.rectTransform, 330, 108, 120, 34);
+            Bar(st.transform, 160, 142, 290, 10, UIKit.Hex("#eab308"), out hungerFill);
 
-            actions = UIKit.Place(UIKit.Rect("Actions", gameScreen), 20, 972, 1230, 96);
+            // カバンを開くボタン（Tab キーでも）
+            var bagBtn = UIKit.Button(gameScreen, "カバン [Tab]", new Color(0.03f, 0.03f, 0.05f, 0.8f), ToggleBag, 22);
+            UIKit.Place(bagBtn.GetComponent<RectTransform>(), 24, 206, 200, 46);
+
+            // 上の真ん中：PHASE 027 / 100 とステージ名
+            var ph = HudPanel(gameScreen, "Phase", 760, 24, 400, 64);
+            phaseText = UIKit.Shadow(UIKit.Label(ph.transform, "", 36, Color.white, TextAnchor.MiddleCenter));
+            UIKit.Fill(phaseText.rectTransform);
+            stageText = UIKit.Shadow(UIKit.Label(gameScreen, "", 24, UIKit.TextMain, TextAnchor.UpperCenter));
+            UIKit.Place(stageText.rectTransform, 560, 96, 800, 34);
+            enemyText = UIKit.Shadow(UIKit.Label(gameScreen, "", 30, Color.white, TextAnchor.UpperCenter));
+            UIKit.Place(enemyText.rectTransform, 460, 136, 1000, 90);
+
+            // 右上：お金
+            var money = HudPanel(gameScreen, "Money", 1556, 24, 340, 64);
+            Icon(money.transform, "icon_coin", "G", 18, 10, 44, UIKit.Yellow);
+            goldText = UIKit.Shadow(UIKit.Label(money.transform, "", 38, UIKit.Yellow, TextAnchor.MiddleRight));
+            UIKit.Place(goldText.rectTransform, 70, 0, 252, 64);
+
+            // 右下：武器と弾
+            var wp = HudPanel(gameScreen, "Weapon", 1556, 960, 340, 92);
+            weaponIcon = UIKit.Picture(wp.transform, null, "WeaponIcon");
+            UIKit.Place(weaponIcon.rectTransform, 16, 10, 120, 72);
+            ammoText = UIKit.Shadow(UIKit.Label(wp.transform, "", 44, Color.white, TextAnchor.MiddleRight));
+            UIKit.Place(ammoText.rectTransform, 140, 0, 184, 92);
+
+            // 下の真ん中：行動ボタン
+            actions = UIKit.Place(UIKit.Rect("Actions", gameScreen), 540, 952, 1000, 104);
             var grid = actions.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(298, 44); grid.spacing = new Vector2(6, 6);
+            grid.cellSize = new Vector2(244, 48); grid.spacing = new Vector2(8, 8);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; grid.constraintCount = 4;
+            grid.childAlignment = TextAnchor.LowerCenter;
 
-            bag = BagView.Create(gameScreen, this, 1270, 116, 630, 520);
+            statText = UIKit.Shadow(UIKit.Label(gameScreen, "", 20, UIKit.TextMain, TextAnchor.LowerCenter));
+            UIKit.Place(statText.rectTransform, 540, 912, 1000, 34);
 
-            var logPanel = UIKit.Panel(gameScreen, "Log", UIKit.PanelBg);
-            UIKit.Place(logPanel.rectTransform, 1270, 652, 630, 416);
-            logText = UIKit.Label(logPanel.transform, "", 19, UIKit.TextMain, TextAnchor.LowerLeft);
-            UIKit.Fill(logText.rectTransform, 14);
+            // 左下：ログ（半透明）
+            var logPanel = UIKit.Panel(gameScreen, "Log", new Color(0, 0, 0, 0.45f), false);
+            UIKit.Place(logPanel.rectTransform, 24, 812, 500, 244);
+            logText = UIKit.Label(logPanel.transform, "", 18, UIKit.TextMain, TextAnchor.LowerLeft);
+            UIKit.Fill(logText.rectTransform, 10);
 
-            toastText = UIKit.Shadow(UIKit.Label(gameScreen, "", 30, Color.white, TextAnchor.MiddleCenter));
-            UIKit.Place(toastText.rectTransform, 20, 860, 1230, 60);
+            // カバン（開いた時だけ出る）
+            bag = BagView.Create(gameScreen, this, 1270, 108, 630, 520);
+            bagRoot = bag.GetComponent<RectTransform>();
+            bagRoot.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.92f);
+
+            toastText = UIKit.Shadow(UIKit.Label(gameScreen, "", 34, Color.white, TextAnchor.MiddleCenter));
+            UIKit.Place(toastText.rectTransform, 460, 820, 1000, 60);
         }
 
-        static void MakeBar(Transform parent, float x, string label, Color col, out RectTransform fill, out Text text)
-        {
-            var bg = UIKit.Panel(parent, label, UIKit.Hex("#0f0a18"));
-            UIKit.Place(bg.rectTransform, x, 22, 310, 40);
-            var f = UIKit.Panel(bg.transform, "Fill", col, false);
-            fill = f.rectTransform;
-            fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(1, 1); fill.offsetMin = fill.offsetMax = Vector2.zero;
-            text = UIKit.Shadow(UIKit.Label(bg.transform, label, 22, Color.white, TextAnchor.MiddleCenter));
-            UIKit.Fill(text.rectTransform);
-        }
+        void ToggleBag() { bagOpen = !bagOpen; }
 
         // ===== 結果画面 =====
         void BuildResult()
@@ -228,15 +300,51 @@ namespace ZombieSurvival.UnityView
         {
             var S = Engine.S;
             var stage = data.Stages[S.StageIndex];
-            phaseText.text = S.Status == Status.Shelter ? $"セーフルーム  <size=22>{S.Phase - 1}/100</size>" : $"{stage.Name}  <size=22>フェーズ {Math.Min(S.Phase, 100)}/100</size>";
-            SetBar(hpFill, hpText, "HP", S.Hp, S.MaxHp);
-            SetBar(hungerFill, hungerText, "空腹", S.Hunger, S.MaxHunger);
-            SetBar(infFill, infText, "汚染", S.Infection, 100);
-            goldText.text = $"{S.Gold} G";
+            int ph = S.Status == Status.Shelter ? S.Phase - 1 : Math.Min(S.Phase, 100);
+            phaseText.text = $"PHASE <color=#ef4444>{ph:000}</color> / 100";
+            stageText.text = S.Status == Status.Shelter ? "セーフルーム" : stage.Name;
+            for (int i = 0; i < hpSegs.Length; i++)
+                hpSegs[i].color = S.Hp > i * 10 ? (S.Hp >= (i + 1) * 10 ? UIKit.Hex("#dc2626") : UIKit.Hex("#f87171")) : new Color(0.25f, 0.06f, 0.06f, 0.9f);
+            infText.text = $"{S.Infection}%";
+            infFill.anchorMax = new Vector2(Mathf.Clamp01(S.Infection / 100f), 1);
+            hungerText.text = $"{Mathf.RoundToInt(100f * S.Hunger / S.MaxHunger)}%";
+            hungerFill.anchorMax = new Vector2(Mathf.Clamp01(S.Hunger / (float)S.MaxHunger), 1);
+            goldText.text = $"{S.Gold:N0} G";
+            enemyText.text = view.TopLine();
+
+            // 右下：今構えている武器と弾の数
+            string w = Aimer?.Weapon ?? new[] { "rocket_launcher", "shotgun", "handgun" }.FirstOrDefault(S.Has);
+            string ik = w == "handgun" ? "icon_handgun" : w == "shotgun" ? "icon_shotgun" : w == "rocket_launcher" ? "icon_rocket" : "icon_fist";
+            var wt = UIKit.Tex("UI/" + ik) ?? (w != null ? UIKit.Tex("Items/" + w) : null);
+            weaponIcon.texture = wt; weaponIcon.enabled = wt != null;
+            if (wt != null)
+            {
+                float s = Mathf.Min(120f / wt.width, 72f / wt.height);
+                weaponIcon.rectTransform.sizeDelta = new Vector2(wt.width * s, wt.height * s);
+            }
+            ammoText.text = w == null ? "素手" : w == "rocket_launcher" ? $"×{S.Bag.Count(i => i.Id == w)}" : $"{S.AmmoCount}<size=26> 発</size>";
+
+            // 血しぶき：いつもうっすら、体力が減るほど濃く
+            if (blood.texture != null) blood.color = new Color(1, 1, 1, Mathf.Lerp(0.25f, 1f, 1 - S.Hp / (float)S.MaxHp));
+
+            // カバン：開いた時と、拾う・お店の時に出す
+            if (KeyTab()) bagOpen = !bagOpen;
+            bagRoot.gameObject.SetActive(bagOpen || S.Status == Status.ItemFound || S.Status == Status.Shelter);
+
             var mods = Engine.Mods();
             statText.text = $"回避率 {Mathf.RoundToInt((float)Engine.Evasion * 100)}%   遭遇率 {Mathf.RoundToInt((float)Engine.EncounterRate * 100)}%" +
-                            (mods.Notes.Count > 0 ? "   発生中: " + UIKit.Plain(string.Join(" / ", mods.Notes)) : "") +
+                            (mods.Notes.Count > 0 ? "   " + UIKit.Plain(string.Join(" / ", mods.Notes)) : "") +
                             (Engine.TrapArmed ? "   トラバサミ設置中" : "") + (Engine.IsLockedDown ? "   ロックダウン中" : "");
+        }
+
+        static bool KeyTab()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var k = UnityEngine.InputSystem.Keyboard.current;
+            return k != null && k.tabKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.Tab);
+#endif
         }
 
         static void SetBar(RectTransform fill, Text text, string label, int v, int max)
@@ -247,7 +355,7 @@ namespace ZombieSurvival.UnityView
 
         void UpdateLog()
         {
-            var lines = Engine.S.Log.Skip(Math.Max(0, Engine.S.Log.Count - 11)).Select(e =>
+            var lines = Engine.S.Log.Skip(Math.Max(0, Engine.S.Log.Count - 8)).Select(e =>
             {
                 string col = e.Kind == LogKind.Danger ? "#fca5a5" : e.Kind == LogKind.Success ? "#86efac" : e.Kind == LogKind.Warning ? "#fde68a" : "#cbd5e1";
                 return $"<color={col}>{UIKit.Plain(e.Text)}</color>";

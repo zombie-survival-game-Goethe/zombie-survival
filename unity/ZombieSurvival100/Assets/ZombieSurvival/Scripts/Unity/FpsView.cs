@@ -167,12 +167,14 @@ namespace ZombieSurvival.UnityView
 
             // 照準と命中表示
             var am = ctl.Aimer;
-            crosshair.enabled = am != null;
+            bool idleCross = am == null && (S.Status == Status.Encounter || S.Status == Status.Boss || S.Status == Status.Explore) && deathAt < 0;
+            crosshair.enabled = am != null || idleCross;
+            if (idleCross) { crosshair.color = new Color(1, 1, 1, 0.55f); PutVirtual(crosshair, crosshair.texture, new Box(Aim.ViewW / 2 - 12, Aim.ViewH / 2 - 12, 24, 24)); }
             if (am != null)
             {
                 var z = Aim.Zone(am.X, am.Y, BodyBox, boss);
                 crosshair.color = z == AimZone.Crit || z == AimZone.Head ? UIKit.Hex("#f87171") : z == AimZone.Body ? UIKit.Hex("#fde68a") : UIKit.Hex("#e2e8f0");
-                PutVirtual(crosshair, crosshair.texture, new Box(am.X - 24, am.Y - 24, 48, 48));
+                PutVirtual(crosshair, crosshair.texture, new Box(am.X - 18, am.Y - 18, 36, 36));
             }
             float st = now - shotAt;
             hitText.enabled = st < 0.7f;
@@ -209,11 +211,11 @@ namespace ZombieSurvival.UnityView
             content.anchoredPosition = shake + new Vector2(0, -drop);
 
             // 画面の上の文字
-            topText.text = TopLine();
+            topText.text = ""; // 敵の情報は GameController の HUD に出す
             centerText.text = S.Status == Status.Shelter ? "SAFE ROOM" : S.Status == Status.Clear ? "ESCAPED!" : "";
         }
 
-        string TopLine()
+        public string TopLine()
         {
             var S = G.S;
             if (S.Status == Status.Encounter && S.CurrentEnemy != null)

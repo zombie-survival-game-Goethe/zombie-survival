@@ -20,7 +20,7 @@ namespace UnityEngine {
   public class TextAsset : Object { public string text; } public class Font : Object {}
   public static class Resources { public static T Load<T>(string p) where T:Object=>null; public static T GetBuiltinResource<T>(string p) where T:Object=>null; }
   public static class Mathf { public const float PI=3.14f; public static float Sin(float f)=>f; public static float Cos(float f)=>f; public static float Abs(float f)=>f; public static float Sqrt(float f)=>f; public static float Clamp01(float f)=>f; public static float Clamp(float f,float a,float b)=>f; public static float Lerp(float a,float b,float t)=>a; public static float Pow(float a,float b)=>a; public static float Round(float f)=>f; public static int RoundToInt(float f)=>0; public static float Min(float a,float b)=>a; public static int Min(int a,int b)=>a; public static float Floor(float f)=>f; public static float Exp(float f)=>f; }
-  public enum KeyCode{Space} public static class Input { public static bool GetKeyDown(KeyCode k)=>false; }
+  public enum KeyCode{Space,Tab} public static class Input { public static bool GetKeyDown(KeyCode k)=>false; }
   public static class Random { public static Vector2 insideUnitCircle; }
   public static class Time { public static float time, deltaTime; }
   public static class Application { public static int targetFrameRate; public static void Quit(){} public static void Quit(int c){} }
@@ -29,7 +29,7 @@ namespace UnityEngine {
   public enum RuntimeInitializeLoadType{AfterSceneLoad} public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t){} }
   public class AudioClip : Object { public static AudioClip Create(string n,int l,int c,int f,bool s)=>null; public bool SetData(float[] d,int o)=>true; }
   public class AudioSource : Behaviour { public bool playOnAwake; public void PlayOneShot(AudioClip c,float v){} }
-  public enum TextAnchor{UpperLeft,UpperCenter,MiddleLeft,MiddleCenter,MiddleRight,LowerLeft,LowerRight} public enum HorizontalWrapMode{Wrap} public enum VerticalWrapMode{Truncate,Overflow}
+  public enum TextAnchor{UpperLeft,UpperCenter,MiddleLeft,MiddleCenter,MiddleRight,LowerLeft,LowerCenter,LowerRight} public enum HorizontalWrapMode{Wrap} public enum VerticalWrapMode{Truncate,Overflow}
   public enum RenderMode{ScreenSpaceOverlay} public class Canvas : Behaviour { public RenderMode renderMode; }
 }
 namespace UnityEngine.Events { public class UnityEvent { public void AddListener(Action a){} } }
@@ -56,7 +56,7 @@ namespace UnityEngine.UI {
   public class GridLayoutGroup : LayoutGroup { public enum Constraint{FixedColumnCount} public Vector2 cellSize, spacing; public Constraint constraint; public int constraintCount; }
 }
 namespace UnityEngine.InputSystem {
-  public class KeyControl { public bool wasPressedThisFrame; } public class Keyboard { public static Keyboard current; public KeyControl spaceKey; }
+  public class KeyControl { public bool wasPressedThisFrame; } public class Keyboard { public static Keyboard current; public KeyControl spaceKey, tabKey; }
 }
 namespace UnityEngine.InputSystem.UI { public class InputSystemUIInputModule : UnityEngine.EventSystems.UIBehaviour {} }
 namespace UnityEditor {
