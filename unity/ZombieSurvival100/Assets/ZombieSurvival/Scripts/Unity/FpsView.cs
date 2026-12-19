@@ -165,7 +165,7 @@ namespace ZombieSurvival.UnityView
             }
 
             DrawWeapon(now);
-            DrawFoundItems();
+            // 見つけたアイテムは GameController の真ん中の箱に出す
 
             // 照準と命中表示
             var am = ctl.Aimer;

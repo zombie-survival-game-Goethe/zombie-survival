@@ -323,6 +323,14 @@ namespace ZombieSurvival.Core
             if (S.FoundItems.Count == 0) AdvancePhase();
             return true;
         }
+        // 見つけた物の1つ目だけ捨てて、次へ（全部終わったら先へ進む）
+        public void DiscardFoundItem()
+        {
+            if (S.Status != Status.ItemFound || S.FoundItems.Count == 0) return;
+            Log($"「{Data.Items[S.FoundItems[0].Id].Name}」は置いていった。");
+            S.FoundItems.RemoveAt(0);
+            if (S.FoundItems.Count == 0) AdvancePhase();
+        }
         public void SkipFoundItems()
         {
             if (S.Status != Status.ItemFound) return;

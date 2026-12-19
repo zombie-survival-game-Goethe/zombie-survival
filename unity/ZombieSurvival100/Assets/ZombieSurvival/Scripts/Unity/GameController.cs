@@ -19,8 +19,10 @@ namespace ZombieSurvival.UnityView
         FpsView view;
         BagView bag;
         MinigameView mini;
-        bool autoAim;
-        Text aimModeText;
+        string pendingWeapon; bool pendingBoss;   // 武器を選んで、手動か自動かを選んでいる途中
+        Image dim;                                // カバンを開いた時の暗い幕
+        RectTransform itemBox; Text itemTitle, itemName, itemDesc; RawImage itemIcon; Button takeBtn, dropBtn, skipAllBtn;
+        string itemKey;
         Sfx sfx;
         Text phaseText, goldText, statText, logText, toastText, resultTitle, resultBody;
         RectTransform hpFill, hungerFill, infFill;
@@ -170,12 +172,6 @@ namespace ZombieSurvival.UnityView
             var bagBtn = UIKit.Button(gameScreen, "カバン [Tab]", new Color(0.03f, 0.03f, 0.05f, 0.8f), ToggleBag, 22);
             UIKit.Place(bagBtn.GetComponent<RectTransform>(), 24, 206, 200, 46);
 
-            // 照準の手動／自動（自動＝ミニゲームなしで、いつも最低保証の胴体ヒット）
-            autoAim = PlayerPrefs.GetInt("autoAim", 0) == 1;
-            var aimBtn = UIKit.Button(gameScreen, "", new Color(0.03f, 0.03f, 0.05f, 0.8f), () => { autoAim = !autoAim; PlayerPrefs.SetInt("autoAim", autoAim ? 1 : 0); AfterAction(); }, 22);
-            UIKit.Place(aimBtn.GetComponent<RectTransform>(), 232, 206, 262, 46);
-            aimModeText = aimBtn.GetComponentInChildren<Text>();
-
             // 上の真ん中：PHASE 027 / 100 とステージ名
             var ph = HudPanel(gameScreen, "Phase", 760, 24, 400, 64);
             phaseText = UIKit.Shadow(UIKit.Label(ph.transform, "", 36, Color.white, TextAnchor.MiddleCenter));
@@ -214,10 +210,33 @@ namespace ZombieSurvival.UnityView
             logText = UIKit.Label(logPanel.transform, "", 18, UIKit.TextMain, TextAnchor.LowerLeft);
             UIKit.Fill(logText.rectTransform, 10);
 
-            // カバン（開いた時だけ出る）
-            bag = BagView.Create(gameScreen, this, 1270, 108, 630, 520);
+            // カバン：開くと左に出て、ほかの画面は暗くなる（暗いところを押すと閉じる）
+            dim = UIKit.Panel(gameScreen, "Dim", new Color(0, 0, 0, 0.65f), false);
+            UIKit.Fill(dim.rectTransform);
+            dim.gameObject.AddComponent<Button>().onClick.AddListener(() => bagOpen = false);
+            bag = BagView.Create(gameScreen, this, 24, 270, 630, 520);
             bagRoot = bag.GetComponent<RectTransform>();
-            bagRoot.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.92f);
+            bagRoot.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.95f);
+
+            // 見つけたアイテム：真ん中の箱で「取る／捨てる」
+            var ib = UIKit.Panel(gameScreen, "ItemBox", new Color(0.04f, 0.03f, 0.06f, 0.95f));
+            itemBox = UIKit.Place(ib.rectTransform, 680, 230, 560, 470);
+            var ibo = ib.GetComponent<Outline>(); ibo.effectColor = new Color(0.4f, 0.85f, 0.5f, 0.9f); ibo.effectDistance = new Vector2(3, -3);
+            itemTitle = UIKit.Shadow(UIKit.Label(itemBox, "", 30, UIKit.Hex("#86efac"), TextAnchor.MiddleCenter));
+            UIKit.Place(itemTitle.rectTransform, 0, 12, 560, 44);
+            itemIcon = UIKit.Picture(itemBox, null, "Icon");
+            itemIcon.rectTransform.anchorMin = itemIcon.rectTransform.anchorMax = new Vector2(0.5f, 1); itemIcon.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            itemIcon.rectTransform.anchoredPosition = new Vector2(0, -150);
+            itemName = UIKit.Shadow(UIKit.Label(itemBox, "", 34, UIKit.Yellow, TextAnchor.MiddleCenter));
+            UIKit.Place(itemName.rectTransform, 0, 236, 560, 46);
+            itemDesc = UIKit.Label(itemBox, "", 22, UIKit.TextMain, TextAnchor.UpperCenter);
+            UIKit.Place(itemDesc.rectTransform, 30, 286, 500, 70);
+            takeBtn = UIKit.Button(itemBox, "取る", UIKit.Green, () => { if (!Engine.TakeFoundItem()) bagOpen = true; AfterAction(); }, 28);
+            UIKit.Place(takeBtn.GetComponent<RectTransform>(), 40, 368, 230, 56);
+            dropBtn = UIKit.Button(itemBox, "捨てる", UIKit.Slate, () => { Engine.DiscardFoundItem(); AfterAction(); }, 28);
+            UIKit.Place(dropBtn.GetComponent<RectTransform>(), 290, 368, 230, 56);
+            skipAllBtn = UIKit.Button(itemBox, "", new Color(0.2f, 0.2f, 0.25f, 1), () => { Engine.SkipFoundItems(); AfterAction(); }, 18);
+            UIKit.Place(skipAllBtn.GetComponent<RectTransform>(), 180, 430, 200, 32);
 
             mini = MinigameView.Create(gameScreen, this);
 
@@ -287,7 +306,7 @@ namespace ZombieSurvival.UnityView
             }
 
             UpdateHud();
-            string key = S.Status + "|" + S.Phase + "|" + S.Log.Count + "|" + (Aimer != null) + "|" + S.Gold + "|" + S.Bag.Count + "|" + S.AmmoCount + "|" + S.FoundItems.Count;
+            string key = S.Status + "|" + S.Phase + "|" + S.Log.Count + "|" + (Aimer != null) + "|" + pendingWeapon + "|" + S.Gold + "|" + S.Bag.Count + "|" + S.AmmoCount + "|" + S.FoundItems.Count;
             if (key != actionsKey) { actionsKey = key; BuildActions(); UpdateLog(); }
 
             toastText.enabled = Time.time < toastUntil;
@@ -320,7 +339,6 @@ namespace ZombieSurvival.UnityView
             hungerFill.anchorMax = new Vector2(Mathf.Clamp01(S.Hunger / (float)S.MaxHunger), 1);
             goldText.text = $"{S.Gold:N0} G";
             enemyText.text = view.TopLine();
-            aimModeText.text = autoAim ? "照準：自動（確実に胴体）" : "照準：手動（ミニゲーム）";
 
             // 右下：今構えている武器と弾の数
             string w = Aimer?.Weapon ?? new[] { "rocket_launcher", "shotgun", "handgun" }.FirstOrDefault(S.Has);
@@ -337,14 +355,37 @@ namespace ZombieSurvival.UnityView
             // 血しぶき：いつもうっすら、体力が減るほど濃く
             if (blood.texture != null) blood.color = new Color(1, 1, 1, Mathf.Lerp(0.25f, 1f, 1 - S.Hp / (float)S.MaxHp));
 
-            // カバン：開いた時と、拾う・お店の時に出す
+            // カバン：開いた時（後ろを暗く）と、お店の時に左に出す
             if (KeyTab()) bagOpen = !bagOpen;
-            bagRoot.gameObject.SetActive(bagOpen || S.Status == Status.ItemFound || S.Status == Status.Shelter);
+            if (Aimer != null) bagOpen = false;
+            bagRoot.gameObject.SetActive(bagOpen || S.Status == Status.Shelter);
+            dim.gameObject.SetActive(bagOpen);
+            UpdateItemBox();
 
             var mods = Engine.Mods();
             statText.text = $"回避率 {Mathf.RoundToInt((float)Engine.Evasion * 100)}%   遭遇率 {Mathf.RoundToInt((float)Engine.EncounterRate * 100)}%" +
                             (mods.Notes.Count > 0 ? "   " + UIKit.Plain(string.Join(" / ", mods.Notes)) : "") +
                             (Engine.TrapArmed ? "   トラバサミ設置中" : "") + (Engine.IsLockedDown ? "   ロックダウン中" : "");
+        }
+
+        void UpdateItemBox()
+        {
+            var S = Engine.S;
+            bool show = S.Status == Status.ItemFound && S.FoundItems.Count > 0;
+            itemBox.gameObject.SetActive(show);
+            if (!show) { itemKey = null; return; }
+            string key = string.Join(",", S.FoundItems.Select(f => f.Id)) + S.Bag.Count;
+            if (key == itemKey) return;
+            itemKey = key;
+            var f0 = S.FoundItems[0]; var d = data.Items[f0.Id];
+            itemTitle.text = S.FoundItems.Count > 1 ? $"アイテムを見つけた！（残り{S.FoundItems.Count}個）" : "アイテムを見つけた！";
+            itemName.text = f0.Id == "ammo" && f0.Count > 0 ? $"弾薬 ×{f0.Count}" : d.Name;
+            itemDesc.text = UIKit.Plain(d.Desc) + $"\n<color=#94a3b8>大きさ {d.W}×{d.H}マス</color>";
+            var tex = UIKit.Tex("Items/" + f0.Id);
+            itemIcon.texture = tex; itemIcon.enabled = tex != null;
+            if (tex != null) { float k = Mathf.Min(260f / tex.width, 150f / tex.height); itemIcon.rectTransform.sizeDelta = new Vector2(tex.width * k, tex.height * k); }
+            skipAllBtn.gameObject.SetActive(S.FoundItems.Count > 1);
+            skipAllBtn.GetComponentInChildren<Text>().text = $"残り{S.FoundItems.Count}個を全部捨てる";
         }
 
         static bool KeyTab()
@@ -384,6 +425,15 @@ namespace ZombieSurvival.UnityView
         {
             UIKit.Clear(actions);
             var S = Engine.S;
+            if (pendingWeapon != null && Aimer == null && (S.Status == Status.Encounter || S.Status == Status.Boss))
+            {
+                string wn = data.Weapons[pendingWeapon].Name;
+                Add("手動で狙う（ミニゲーム）", UIKit.Red, () => FireWeapon(false));
+                Add("自動で撃つ（確実に胴体）", UIKit.Amber, () => FireWeapon(true));
+                Add($"{wn}をやめる", UIKit.Slate, () => pendingWeapon = null);
+                return;
+            }
+            pendingWeapon = null;
             if (Aimer != null)
             {
                 Add(Aimer.BossMode ? "撃つ！（顔を狙え）[Space]" : "撃つ！（頭を狙え）[Space]", UIKit.Red, FireAim);
@@ -413,13 +463,7 @@ namespace ZombieSurvival.UnityView
                         break;
                     }
                 case Status.ItemFound:
-                    {
-                        var f = S.FoundItems[0];
-                        string name = f.Id == "ammo" && f.Count > 0 ? $"弾薬×{f.Count}" : data.Items[f.Id].Name;
-                        Add($"拾う：{name}", UIKit.Green, () => Engine.TakeFoundItem());
-                        Add(S.FoundItems.Count > 1 ? $"残り{S.FoundItems.Count}個を諦める" : "諦めて進む", UIKit.Slate, Engine.SkipFoundItems);
-                        break;
-                    }
+                    break; // 真ん中の箱で選ぶ
                 case Status.Choice:
                     for (int i = 0; i < S.Choice.Count; i++)
                     {
@@ -456,12 +500,26 @@ namespace ZombieSurvival.UnityView
             }
         }
 
+        // 武器を選んだら、銃は「手動で狙う／自動で撃つ」を選ぶ。ロケットは狙わなくてよいのですぐ撃つ
         void ChooseWeapon(string weapon, bool boss)
         {
-            if (!Engine.NeedsAim(weapon) || autoAim)
+            if (!Engine.NeedsAim(weapon))
             {
-                // ロケットランチャーは爆発するので狙わなくてよい。自動のときは最低保証の胴体ヒット
-                if (Engine.NeedsAim(weapon)) view.ShowShot(AimZone.Body, Aim.ViewW / 2, Aim.ViewH * 0.45);
+                if (boss) Engine.BossAttack(weapon, AimZone.Body); else Engine.Fight(weapon, AimZone.Body);
+                return;
+            }
+            pendingWeapon = weapon; pendingBoss = boss;
+        }
+
+        void FireWeapon(bool auto)
+        {
+            string weapon = pendingWeapon; bool boss = pendingBoss;
+            pendingWeapon = null;
+            if (weapon == null) return;
+            if (auto)
+            {
+                // 自動：ミニゲームなしで、最低保証の胴体ヒット
+                view.ShowShot(AimZone.Body, Aim.ViewW / 2, Aim.ViewH * 0.45);
                 if (boss) Engine.BossAttack(weapon, AimZone.Body); else Engine.Fight(weapon, AimZone.Body);
                 return;
             }
