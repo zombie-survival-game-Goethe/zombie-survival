@@ -453,10 +453,13 @@ ZOMBIE SURVIVAL 100 で{}として出撃し、ステージ{}「{}」のフェー
 ゾンビにやられた…💀 ¦ got killed by zombies...💀 ¦ 被僵尸杀死了…💀
 あなたは100フェーズ生き残れる？ ¦ Can you survive 100 phases? ¦ 你能撑过100个阶段吗？
 ☕ 開発者を支援する（投げ銭） ¦ ☕ Support the developers (tip) ¦ ☕ 支持开发者（打赏）
-🎯 ゾンビをタップして撃つ（頭に当てると2倍） ¦ 🎯 Tap the zombie to shoot (headshots deal double) ¦ 🎯 点击僵尸射击（爆头伤害翻倍）
-🎯 ホルゼインをタップして撃つ（顔に当てると1.5倍） ¦ 🎯 Tap Holzein to shoot (face hits deal 1.5×) ¦ 🎯 点击霍尔泽因射击（击中脸部伤害1.5倍）
 ↩️ 撃つのをやめる ¦ ↩️ Stop aiming ¦ ↩️ 停止瞄准
 🎯 ヘッドショット！ {} ¦ 🎯 Headshot! {} ¦ 🎯 爆头！ {}
 {} 外れた！{}の反撃で {} ダメージ！ ¦ {} Missed! The {} strikes back for {} damage! ¦ {} 没打中！{}反击，造成{}点伤害！
 {} 外れた！ ¦ {} Missed! ¦ {} 没打中！
 🎯 弱点に命中！ {} ¦ 🎯 Weak spot hit! {} ¦ 🎯 击中弱点！ {}
+🎯 照準が頭に重なったら撃て！ ¦ 🎯 Fire when the crosshair is on the head! ¦ 🎯 准星对准头部时开枪！
+🎯 照準が顔に重なったら撃て！ ¦ 🎯 Fire when the crosshair is on the face! ¦ 🎯 准星对准脸部时开枪！
+🔥 撃つ！ ¦ 🔥 FIRE! ¦ 🔥 开枪！
+🎯 ど真ん中ヘッドショット！ {} ¦ 🎯 Dead-center headshot! {} ¦ 🎯 正中爆头！ {}
+🎯 弱点のど真ん中に命中！ {} ¦ 🎯 Dead-center hit on the weak spot! {} ¦ 🎯 正中弱点！ {}
