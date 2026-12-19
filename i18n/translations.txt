@@ -453,3 +453,10 @@ ZOMBIE SURVIVAL 100 で{}として出撃し、ステージ{}「{}」のフェー
 ゾンビにやられた…💀 ¦ got killed by zombies...💀 ¦ 被僵尸杀死了…💀
 あなたは100フェーズ生き残れる？ ¦ Can you survive 100 phases? ¦ 你能撑过100个阶段吗？
 ☕ 開発者を支援する（投げ銭） ¦ ☕ Support the developers (tip) ¦ ☕ 支持开发者（打赏）
+🎯 ゾンビをタップして撃つ（頭に当てると2倍） ¦ 🎯 Tap the zombie to shoot (headshots deal double) ¦ 🎯 点击僵尸射击（爆头伤害翻倍）
+🎯 ホルゼインをタップして撃つ（顔に当てると1.5倍） ¦ 🎯 Tap Holzein to shoot (face hits deal 1.5×) ¦ 🎯 点击霍尔泽因射击（击中脸部伤害1.5倍）
+↩️ 撃つのをやめる ¦ ↩️ Stop aiming ¦ ↩️ 停止瞄准
+🎯 ヘッドショット！ {} ¦ 🎯 Headshot! {} ¦ 🎯 爆头！ {}
+{} 外れた！{}の反撃で {} ダメージ！ ¦ {} Missed! The {} strikes back for {} damage! ¦ {} 没打中！{}反击，造成{}点伤害！
+{} 外れた！ ¦ {} Missed! ¦ {} 没打中！
+🎯 弱点に命中！ {} ¦ 🎯 Weak spot hit! {} ¦ 🎯 击中弱点！ {}
