@@ -218,7 +218,7 @@ namespace ZombieSurvival.UnityView
             dim.transform.SetSiblingIndex(blood.transform.GetSiblingIndex() + 1);
             bag = BagView.Create(gameScreen, this, 24, 270, 630, 520);
             bagRoot = bag.GetComponent<RectTransform>();
-            bagRoot.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.95f);
+            bagRoot.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.5f); // 半透明：後ろの景色が透けて見える
 
             // 見つけたアイテム：真ん中の箱で「取る／捨てる」
             var ib = UIKit.Panel(gameScreen, "ItemBox", new Color(0.04f, 0.03f, 0.06f, 0.95f));
@@ -363,7 +363,7 @@ namespace ZombieSurvival.UnityView
             if (KeyTab()) bagOpen = !bagOpen;
             if (S.Status == Status.Shelter) bagOpen = false;   // お店に着いたら「開きっぱなし」は終わり（お店ではカバンが出る）
             bagRoot.gameObject.SetActive(bagOpen || S.Status == Status.Shelter);
-            dim.gameObject.SetActive(bagOpen);
+            dim.gameObject.SetActive(false); // 画面は暗くしない（カバンの箱そのものを半透明に）
             UpdateItemBox();
 
             var mods = Engine.Mods();

@@ -64,7 +64,7 @@ namespace ZombieSurvival.UnityView
                 for (int x = 0; x < S.Cols; x++)
                 {
                     int cx = x, cy = y;
-                    var cell = UIKit.Panel(grid, $"Cell{x}_{y}", UIKit.Hex("#0f0a18"));
+                    var cell = UIKit.Panel(grid, $"Cell{x}_{y}", new Color(0.06f, 0.04f, 0.1f, 0.45f));
                     UIKit.Place(cell.rectTransform, x * Cell, y * Cell, Cell - 4, Cell - 4);
                     var b = cell.gameObject.AddComponent<Button>();
                     b.onClick.AddListener(() => ClickCell(cx, cy));
@@ -76,7 +76,7 @@ namespace ZombieSurvival.UnityView
                 var item = it;
                 var d = G.Data.Items[it.Id];
                 bool isSel = it == selected;
-                var box = UIKit.Panel(grid, it.Id, isSel ? UIKit.Hex("#3f2d12") : UIKit.Hex("#221a33"));
+                var box = UIKit.Panel(grid, it.Id, isSel ? new Color(0.25f, 0.18f, 0.07f, 0.8f) : new Color(0.13f, 0.1f, 0.2f, 0.6f));
                 UIKit.Place(box.rectTransform, it.X * Cell, it.Y * Cell, it.W * Cell - 4, it.H * Cell - 4);
                 if (isSel) { var o = box.GetComponent<Outline>(); o.effectColor = UIKit.Yellow; o.effectDistance = new Vector2(3, -3); }
                 box.gameObject.AddComponent<Button>().onClick.AddListener(() => Select(item));
