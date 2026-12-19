@@ -247,7 +247,7 @@ namespace ZombieSurvival.UnityView
 
         void UpdateLog()
         {
-            var lines = Engine.S.Log.Skip(Math.Max(0, Engine.S.Log.Count - 14)).Select(e =>
+            var lines = Engine.S.Log.Skip(Math.Max(0, Engine.S.Log.Count - 11)).Select(e =>
             {
                 string col = e.Kind == LogKind.Danger ? "#fca5a5" : e.Kind == LogKind.Success ? "#86efac" : e.Kind == LogKind.Warning ? "#fde68a" : "#cbd5e1";
                 return $"<color={col}>{UIKit.Plain(e.Text)}</color>";

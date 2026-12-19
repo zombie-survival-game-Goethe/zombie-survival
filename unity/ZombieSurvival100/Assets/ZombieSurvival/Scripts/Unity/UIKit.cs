@@ -81,7 +81,7 @@ namespace ZombieSurvival.UnityView
             t.alignment = anchor;
             t.supportRichText = true;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.verticalOverflow = VerticalWrapMode.Overflow; // ドット絵フォントは行の高さが大きいので、はみ出しても消えないように
             t.raycastTarget = false;
             t.text = text;
             return t;
@@ -114,6 +114,7 @@ namespace ZombieSurvival.UnityView
             });
             var t = Label(img.transform, Plain(label), fontSize, Color.white, TextAnchor.MiddleCenter, "Label");
             Fill(t.rectTransform, 6);
+            t.verticalOverflow = VerticalWrapMode.Truncate;
             t.resizeTextForBestFit = true;
             t.resizeTextMinSize = 12;
             t.resizeTextMaxSize = fontSize;

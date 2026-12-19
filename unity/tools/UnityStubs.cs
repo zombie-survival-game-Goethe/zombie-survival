@@ -28,7 +28,7 @@ namespace UnityEngine {
   public enum RuntimeInitializeLoadType{AfterSceneLoad} public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t){} }
   public class AudioClip : Object { public static AudioClip Create(string n,int l,int c,int f,bool s)=>null; public bool SetData(float[] d,int o)=>true; }
   public class AudioSource : Behaviour { public bool playOnAwake; public void PlayOneShot(AudioClip c,float v){} }
-  public enum TextAnchor{UpperLeft,UpperCenter,MiddleLeft,MiddleCenter,MiddleRight,LowerLeft,LowerRight} public enum HorizontalWrapMode{Wrap} public enum VerticalWrapMode{Truncate}
+  public enum TextAnchor{UpperLeft,UpperCenter,MiddleLeft,MiddleCenter,MiddleRight,LowerLeft,LowerRight} public enum HorizontalWrapMode{Wrap} public enum VerticalWrapMode{Truncate,Overflow}
   public enum RenderMode{ScreenSpaceOverlay} public class Canvas : Behaviour { public RenderMode renderMode; }
 }
 namespace UnityEngine.Events { public class UnityEvent { public void AddListener(Action a){} } }
