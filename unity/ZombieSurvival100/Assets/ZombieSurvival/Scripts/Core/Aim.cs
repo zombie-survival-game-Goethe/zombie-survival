@@ -95,7 +95,7 @@ namespace ZombieSurvival.Core
             if (box != null && rng.NextDouble() < nearHead)
             {
                 var h = Aim.Head(box.Value, BossMode);
-                wx = h.X + (rng.NextDouble() - 0.5) * 60; wy = h.Y + (rng.NextDouble() - 0.5) * 60;
+                wx = h.X + (rng.NextDouble() - 0.5) * 26; wy = h.Y + (rng.NextDouble() - 0.5) * 22; // 頭のすぐ近くを通る
             }
             else { wx = 40 + rng.NextDouble() * 400; wy = 40 + rng.NextDouble() * 240; }
             hasWay = true;

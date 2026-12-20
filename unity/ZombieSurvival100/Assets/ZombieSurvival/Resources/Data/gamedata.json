@@ -556,13 +556,13 @@
    "miss": 0
   },
   "FPS_AIM_SPEED": {
-   "base": 150,
-   "perStage": 12,
+   "base": 240,
+   "perStage": 14,
    "runner": 70,
    "mutant": 30,
    "boss": 50
   },
-  "FPS_AIM_NEAR_HEAD": 0.4
+  "FPS_AIM_NEAR_HEAD": 0.7
  },
  "shopGuaranteed": {
   "病院": [

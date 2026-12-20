@@ -18,8 +18,13 @@ namespace ZombieSurvival.UnityView
         RectTransform root, titleScreen, gameScreen, resultScreen, actions;
         FpsView view;
         BagView bag;
-        MinigameView mini;
-        string pendingWeapon; bool pendingBoss;   // 武器を選んで、手動か自動かを選んでいる途中
+        BagView storage;                          // セーフルームのストレージ
+        FxLayer fx;                               // 演出
+        int shelterTab;                           // セーフルーム：0 = ショップ、1 = ストレージ
+        Button shopTab, storageTab;
+        float walkUntil = -1; Action afterWalk;   // 「先へ進む」を押してから歩いている間
+        int prevHp, prevInf, prevHun, prevGold, prevStall; bool prevLock, statsReady;
+        float itemShownAt = -9; int prevFound;
         Image dim;                                // カバンを開いた時の暗い幕
         RectTransform itemBox; Text itemTitle, itemName, itemDesc, itemSize; RawImage itemIcon; Button takeBtn, dropBtn, skipAllBtn;
         string itemKey;
@@ -46,7 +51,24 @@ namespace ZombieSurvival.UnityView
 
         void HookEngine()
         {
-            Engine.Fx += fx => { view?.OnFx(fx); sfx?.Play(fx); if (fx == GameFx.Death || fx == GameFx.Clear) resultAt = Time.time + (fx == GameFx.Death ? 2.4f : 1.2f); };
+            Engine.Fx += f =>
+            {
+                view?.OnFx(f); sfx?.Play(f);
+                if (f == GameFx.Death || f == GameFx.Clear) resultAt = Time.time + (f == GameFx.Death ? 2.4f : 1.2f);
+                if (fx == null) return;
+                if (f == GameFx.Alarm)
+                {
+                    if (Engine.S.Status == Status.Encounter)
+                    {
+                        string t = Engine.S.CurrentEnemy?.Type;
+                        bool strong = t == "brute" || t == "titan" || t == "horde" || t == "mutant";
+                        fx.EnemyIntro(strong); view.Jolt(strong ? 16 : 10);
+                    }
+                    else { fx.Warning(); view.Jolt(6); }   // ハプニング・イベント：警告灯
+                }
+                else if (f == GameFx.BossIntro) { fx.BossIntro(); view.Jolt(22); }
+                else if (f == GameFx.Heal) fx.Heal();
+            };
         }
 
         void BuildCanvas()
@@ -146,6 +168,9 @@ namespace ZombieSurvival.UnityView
             // 画面のふちの血しぶき（体力が減るほど濃くなる）
             blood = UIKit.Picture(gameScreen, UIKit.Tex("UI/blood_frame"), "Blood");
             UIKit.Fill(blood.rectTransform);
+            blood.raycastTarget = false;
+            // 演出（暗転・「！」・光・ガス・鉄格子など）は景色の上、情報（HUD）の下
+            fx = FxLayer.Create(gameScreen);
 
             // 左上：HP（10コマ）・汚染・空腹
             var st = HudPanel(gameScreen, "Status", 24, 24, 470, 170);
@@ -220,6 +245,16 @@ namespace ZombieSurvival.UnityView
             bagRoot = bag.GetComponent<RectTransform>();
             bagRoot.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.5f); // 半透明：後ろの景色が透けて見える
 
+            // セーフルームのストレージ（右側）。カバンとの間をドラッグで出し入れ
+            storage = BagView.Create(gameScreen, this, 1128, 210, 768, 48 + BagView.Cell * 4 + 14 + 160, true);
+            storage.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.6f);
+            storage.Other = bag; bag.Other = storage;
+            // セーフルームの切り替え：ショップ／ストレージ
+            shopTab = UIKit.Button(gameScreen, "ショップ", UIKit.Purple, () => { shelterTab = 0; AfterAction(); }, 26);
+            UIKit.Place(shopTab.GetComponent<RectTransform>(), 756, 140, 200, 54);
+            storageTab = UIKit.Button(gameScreen, "ストレージ", UIKit.Slate, () => { shelterTab = 1; AfterAction(); }, 26);
+            UIKit.Place(storageTab.GetComponent<RectTransform>(), 964, 140, 200, 54);
+
             // 見つけたアイテム：真ん中の箱で「取る／捨てる」
             var ib = UIKit.Panel(gameScreen, "ItemBox", new Color(0.04f, 0.03f, 0.06f, 0.95f));
             itemBox = UIKit.Place(ib.rectTransform, 670, 200, 620, 560);
@@ -241,8 +276,6 @@ namespace ZombieSurvival.UnityView
             UIKit.Place(dropBtn.GetComponent<RectTransform>(), 320, 432, 250, 58);
             skipAllBtn = UIKit.Button(itemBox, "", new Color(0.2f, 0.2f, 0.25f, 1), () => { Engine.SkipFoundItems(); AfterAction(); }, 18);
             UIKit.Place(skipAllBtn.GetComponent<RectTransform>(), 200, 506, 220, 36);
-
-            mini = MinigameView.Create(gameScreen, this);
 
             toastText = UIKit.Shadow(UIKit.Label(gameScreen, "", 34, Color.white, TextAnchor.MiddleCenter));
             UIKit.Place(toastText.rectTransform, 460, 820, 1000, 60);
@@ -277,7 +310,7 @@ namespace ZombieSurvival.UnityView
 
         void StartRun(string classId)
         {
-            Aimer = null; resultAt = -1;
+            Aimer = null; resultAt = -1; walkUntil = -1; afterWalk = null; shelterTab = 0; statsReady = false; prevFound = 0;
             Engine.StartGame(classId);
             view.ResetRun();
             bag.Deselect();
@@ -297,6 +330,9 @@ namespace ZombieSurvival.UnityView
             if (Engine == null || Engine.S.Status == Status.Title) return;
             var S = Engine.S;
             if (KeyEsc()) { Aimer = null; resultAt = -1; ShowTitle(); return; } // Esc でタイトルへ（全画面でもやめられる）
+#if UNITY_EDITOR
+            if (KeyF9()) { Aimer = null; walkUntil = -1; afterWalk = null; Engine.DebugJumpToShelter(); AfterAction(); } // テスト用：次のセーフルームへ
+#endif
 
             // 照準を動かす。スペースキーで撃つ
             if (Aimer != null)
@@ -305,17 +341,57 @@ namespace ZombieSurvival.UnityView
                 if (!valid) Aimer = null;
                 else
                 {
-                    Aimer.Update(Time.deltaTime, mini.BodyBox, Engine.AimSpeed, data.AimNearHead);
+                    Aimer.Update(Time.deltaTime, view.BodyBox, Engine.AimSpeed, data.AimNearHead);
                     if (FirePressed()) FireAim();
                 }
             }
 
+            // 歩き終わったら、そこで何かが起きる
+            if (walkUntil > 0 && Time.time >= walkUntil)
+            {
+                walkUntil = -1; var next = afterWalk; afterWalk = null;
+                next?.Invoke();
+                AfterAction();
+            }
+
             UpdateHud();
-            string key = S.Status + "|" + S.Phase + "|" + S.Log.Count + "|" + (Aimer != null) + "|" + pendingWeapon + "|" + S.Gold + "|" + S.Bag.Count + "|" + S.AmmoCount + "|" + S.FoundItems.Count;
+            StatEffects();
+            string key = S.Status + "|" + S.Phase + "|" + S.Log.Count + "|" + (Aimer != null) + "|" + (walkUntil > 0) + "|" + shelterTab + "|" + S.Gold + "|" + S.Bag.Count + "|" + S.Storage.Count + "|" + S.AmmoCount + "|" + S.FoundItems.Count;
             if (key != actionsKey) { actionsKey = key; BuildActions(); UpdateLog(); }
 
             toastText.enabled = Time.time < toastUntil;
             if (resultAt > 0 && Time.time >= resultAt) { resultAt = -1; ShowResult(); }
+        }
+
+        // 「先へ進む」：前へ歩いてから、次のフェーズの出来事を起こす
+        void WalkThen(Action next)
+        {
+            if (walkUntil > 0) return;
+            view.StartWalk(FpsView.WalkTime);
+            walkUntil = Time.time + FpsView.WalkTime;
+            afterWalk = next;
+        }
+
+        // 数値が変わったら、その横に「-20」などを浮かべる。お金はコイン、汚染はガス、閉じ込めは鉄格子
+        void StatEffects()
+        {
+            var S = Engine.S;
+            if (!statsReady) { prevHp = S.Hp; prevInf = S.Infection; prevHun = S.Hunger; prevGold = S.Gold; prevStall = S.StallPhases; prevLock = Engine.IsLockedDown; statsReady = true; return; }
+            if (S.Hp != prevHp) fx.Float(new Vector2(560, 46), (S.Hp > prevHp ? "+" : "") + (S.Hp - prevHp), S.Hp > prevHp ? UIKit.Hex("#86efac") : UIKit.Hex("#f87171"));
+            if (S.Infection != prevInf)
+            {
+                fx.Float(new Vector2(560, 96), (S.Infection > prevInf ? "+" : "") + (S.Infection - prevInf) + "%", S.Infection > prevInf ? UIKit.Hex("#4ade80") : UIKit.Hex("#e2e8f0"));
+                if (S.Infection - prevInf >= 5 && S.Status != Status.Encounter) fx.Gas();
+            }
+            if (S.Hunger != prevHun && Math.Abs(S.Hunger - prevHun) != 5) // 毎フェーズの -5 は出さない（食べた・減った時だけ）
+                fx.Float(new Vector2(560, 146), (S.Hunger > prevHun ? "+" : "") + (S.Hunger - prevHun), S.Hunger > prevHun ? UIKit.Hex("#fde68a") : UIKit.Hex("#fb923c"));
+            if (S.Gold != prevGold)
+            {
+                fx.Float(new Vector2(1726, 112), (S.Gold > prevGold ? "+" : "") + (S.Gold - prevGold) + "G", S.Gold > prevGold ? UIKit.Yellow : UIKit.Hex("#cbd5e1"));
+                if (S.Gold > prevGold && S.Status != Status.Shelter) fx.Coins((S.Gold - prevGold) / 15, new Vector2(1600, 56));
+            }
+            if (S.StallPhases > prevStall || (Engine.IsLockedDown && !prevLock)) { fx.Locked(); view.Jolt(8); }
+            prevHp = S.Hp; prevInf = S.Infection; prevHun = S.Hunger; prevGold = S.Gold; prevStall = S.StallPhases; prevLock = Engine.IsLockedDown;
         }
 
         static bool FirePressed()
@@ -364,6 +440,12 @@ namespace ZombieSurvival.UnityView
             if (KeyTab()) bagOpen = !bagOpen;
             if (S.Status == Status.Shelter) bagOpen = false;   // お店に着いたら「開きっぱなし」は終わり（お店ではカバンが出る）
             bagRoot.gameObject.SetActive(bagOpen || S.Status == Status.Shelter);
+            bool inStorage = S.Status == Status.Shelter && shelterTab == 1;
+            storage.gameObject.SetActive(inStorage);
+            bag.TransferMode = inStorage; storage.TransferMode = inStorage;
+            shopTab.gameObject.SetActive(S.Status == Status.Shelter); storageTab.gameObject.SetActive(S.Status == Status.Shelter);
+            shopTab.GetComponent<Image>().color = shelterTab == 0 ? UIKit.Purple : UIKit.Slate;
+            storageTab.GetComponent<Image>().color = shelterTab == 1 ? UIKit.Blue : UIKit.Slate;
             dim.gameObject.SetActive(false); // 画面は暗くしない（カバンの箱そのものを半透明に）
             UpdateItemBox();
 
@@ -376,8 +458,22 @@ namespace ZombieSurvival.UnityView
         void UpdateItemBox()
         {
             var S = Engine.S;
-            bool show = S.Status == Status.ItemFound && S.FoundItems.Count > 0;
+            bool found = S.Status == Status.ItemFound && S.FoundItems.Count > 0;
+            if (found && prevFound == 0)
+            {
+                // 見つけた瞬間：光と一緒にアイテムが地面から浮かび上がり、そのあと箱が開く
+                fx.ItemReveal(UIKit.Tex("Items/" + S.FoundItems[0].Id));
+                itemShownAt = Time.time + FxLayer.RiseTime;
+            }
+            prevFound = found ? S.FoundItems.Count : 0;
+            bool show = found && Time.time >= itemShownAt;
             itemBox.gameObject.SetActive(show);
+            if (show)
+            {
+                float k = Mathf.Clamp01((Time.time - itemShownAt) / 0.22f);          // ぽんっと開く
+                float e = 1 + 2.2f * Mathf.Pow(k - 1, 3) + 1.2f * Mathf.Pow(k - 1, 2); // 少し行き過ぎて戻る
+                itemBox.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, e);
+            }
             if (!show) { itemKey = null; return; }
             string key = string.Join(",", S.FoundItems.Select(f => f.Id)) + S.Bag.Count;
             if (key == itemKey) return;
@@ -401,6 +497,16 @@ namespace ZombieSurvival.UnityView
             return k != null && k.escapeKey.wasPressedThisFrame;
 #else
             return Input.GetKeyDown(KeyCode.Escape);
+#endif
+        }
+
+        static bool KeyF9()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var k = UnityEngine.InputSystem.Keyboard.current;
+            return k != null && k.f9Key.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.F9);
 #endif
         }
 
@@ -441,25 +547,18 @@ namespace ZombieSurvival.UnityView
         {
             UIKit.Clear(actions);
             var S = Engine.S;
-            if (pendingWeapon != null && Aimer == null && (S.Status == Status.Encounter || S.Status == Status.Boss))
-            {
-                string wn = data.Weapons[pendingWeapon].Name;
-                Add("手動で狙う（ミニゲーム）", UIKit.Red, () => FireWeapon(false));
-                Add("自動で撃つ（確実に胴体）", UIKit.Amber, () => FireWeapon(true));
-                Add($"{wn}をやめる", UIKit.Slate, () => pendingWeapon = null);
-                return;
-            }
-            pendingWeapon = null;
+            if (walkUntil > 0) return;   // 歩いている間はボタンなし
             if (Aimer != null)
             {
                 Add(Aimer.BossMode ? "撃つ！（顔を狙え）[Space]" : "撃つ！（頭を狙え）[Space]", UIKit.Red, FireAim);
+                Toast(Aimer.BossMode ? "照準が顔に重なった瞬間に撃て！（画面クリックでも撃てる）" : "照準が頭に重なった瞬間に撃て！（画面クリックでも撃てる）");
                 Add("撃つのをやめる", UIKit.Slate, () => Aimer = null);
                 return;
             }
             switch (S.Status)
             {
                 case Status.Explore:
-                    Add("先へ進む", UIKit.Blue, Engine.NextPhase);
+                    Add("先へ進む", UIKit.Blue, () => WalkThen(Engine.NextPhase));
                     break;
                 case Status.Encounter:
                     {
@@ -489,6 +588,7 @@ namespace ZombieSurvival.UnityView
                     }
                     break;
                 case Status.Shelter:
+                    if (shelterTab == 1) { Add("出発する", UIKit.Blue, () => WalkThen(Engine.LeaveShelter)); break; } // ストレージを開いている時
                     foreach (var id in Engine.ShopStock)
                     {
                         var iid = id; bool sold = Engine.ShopSold.Contains(id);
@@ -496,7 +596,7 @@ namespace ZombieSurvival.UnityView
                     }
                     Add($"買う：弾薬{data.AmmoPerPickup}発 {Engine.AmmoPackPrice}G", UIKit.Purple, () => Engine.BuyAmmo(), S.Gold >= Engine.AmmoPackPrice);
                     if (!S.BoughtBackpack) Add($"拡張バックパック {data.BackpackPrice}G", UIKit.Purple, () => Engine.BuyBackpack(), S.Gold >= data.BackpackPrice);
-                    Add("出発する", UIKit.Blue, Engine.LeaveShelter);
+                    Add("出発する", UIKit.Blue, () => WalkThen(Engine.LeaveShelter));
                     break;
                 case Status.Boss:
                     {
@@ -516,7 +616,7 @@ namespace ZombieSurvival.UnityView
             }
         }
 
-        // 武器を選んだら、銃は「手動で狙う／自動で撃つ」を選ぶ。ロケットは狙わなくてよいのですぐ撃つ
+        // 武器を選んだら、すぐ照準が動き出す（画面の上で直接ねらう）。ロケットは狙わなくてよいのですぐ撃つ
         void ChooseWeapon(string weapon, bool boss)
         {
             if (!Engine.NeedsAim(weapon))
@@ -524,32 +624,15 @@ namespace ZombieSurvival.UnityView
                 if (boss) Engine.BossAttack(weapon, AimZone.Body); else Engine.Fight(weapon, AimZone.Body);
                 return;
             }
-            pendingWeapon = weapon; pendingBoss = boss;
-        }
-
-        void FireWeapon(bool auto)
-        {
-            string weapon = pendingWeapon; bool boss = pendingBoss;
-            pendingWeapon = null;
-            if (weapon == null) return;
-            if (auto)
-            {
-                // 自動：ミニゲームなしで、最低保証の胴体ヒット
-                view.ShowShot(AimZone.Body, Aim.ViewW / 2, Aim.ViewH * 0.45);
-                if (boss) Engine.BossAttack(weapon, AimZone.Body); else Engine.Fight(weapon, AimZone.Body);
-                return;
-            }
             Aimer = new Aimer(weapon, boss, aimRng);
-            mini.Open(Engine.S.CurrentEnemy?.Type, boss, view.CurrentBg, view.CrosshairTex);
         }
 
         public void FireAim()
         {
             if (Aimer == null) return;
             var a = Aimer; Aimer = null;
-            var zone = Aim.Zone(a.X, a.Y, mini.BodyBox, a.BossMode);
-            mini.ShowResult(zone, a.X, a.Y);
-            view.ShowShot(zone, Aim.ViewW / 2, Aim.ViewH * 0.45);
+            var zone = Aim.Zone(a.X, a.Y, view.BodyBox, a.BossMode);
+            view.ShowShot(zone, a.X, a.Y);
             if (a.BossMode) Engine.BossAttack(a.Weapon, zone); else Engine.Fight(a.Weapon, zone);
             AfterAction();
         }

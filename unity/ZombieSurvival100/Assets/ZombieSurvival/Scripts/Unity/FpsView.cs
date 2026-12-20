@@ -14,7 +14,9 @@ namespace ZombieSurvival.UnityView
         GameEngine G => ctl.Engine;
         RectTransform content;            // 揺れ・倒れこみで動かす中身
         RawImage bg, bgNew, weapon, crosshair, vignette, flash, zombieTint;
-        float walkPhase, walkTime; // 前に歩き続ける演出（0〜1をくり返す）
+        float walkPhase, walkTime; // 前に歩く演出（0〜1をくり返す）
+        float walkStart = -9, walkEnd = -9;  // 「先へ進む」を押した時だけ歩く
+        float joltAt = -9, joltPow;
         readonly List<RawImage> enemyImgs = new List<RawImage>();
         readonly List<RawImage> dyingImgs = new List<RawImage>();
         Text hitText, topText, centerText;
@@ -107,7 +109,11 @@ namespace ZombieSurvival.UnityView
             }
         }
         public void ShowShot(AimZone zone, double x, double y) { shotAt = Time.time; shotZone = zone; shotPos = new Vector2((float)x, (float)y); }
-        public void ResetRun() { deathAt = -1; lastEnemy = null; lastBoss = false; foreach (var d in dyingImgs) d.enabled = false; }
+        // 「先へ進む」を押した：dur 秒だけ前へ歩く（ゆっくり歩き出して、止まる）
+        public void StartWalk(float dur) { walkStart = Time.time; walkEnd = Time.time + dur; }
+        public bool Walking => Time.time < walkEnd;
+        public void Jolt(float pow) { joltAt = Time.time; joltPow = pow; }
+        public void ResetRun() { walkEnd = -9; deathAt = -1; lastEnemy = null; lastBoss = false; foreach (var d in dyingImgs) d.enabled = false; }
 
         void StartDying()
         {
@@ -133,15 +139,22 @@ namespace ZombieSurvival.UnityView
             string bgKey = S.Status == Status.Shelter ? "bg_shelter" : Ctl.BgKeys[S.Status == Status.Boss ? 9 : S.StageIndex];
             var bgTex = UIKit.Tex("Walk/" + bgKey) ?? UIKit.Tex("Backgrounds/" + bgKey) ?? UIKit.Tex("Side/" + (S.Status == Status.Boss ? 9 : S.StageIndex));
             bg.texture = bgTex; bgNew.texture = bgTex;
-            bool walking = S.Status == Status.Explore && deathAt < 0;
-            if (walking) { walkPhase += Time.deltaTime / WalkPeriod; walkTime += Time.deltaTime; if (walkPhase >= 1) walkPhase -= 1; }
+            bool walking = now < walkEnd && deathAt < 0;
+            // 歩く速さ：歩き出しと止まる所はゆっくり（0→1→0）
+            float wk = walking ? Mathf.Clamp01((now - walkStart) / (walkEnd - walkStart)) : 0;
+            float speed = walking ? Mathf.Sin(wk * Mathf.PI) * WalkBoost : 0;
+            // 1回の「進む」でちょうど1区切り（奥の景色が手前に来る）進む。止まった時は必ず絵が1枚に重なる
+            walkPhase = walking ? (1 - Mathf.Cos(wk * Mathf.PI)) / 2 : 0;
+            if (walking) walkTime += Time.deltaTime * Mathf.Max(0.35f, speed);
             float p = walkPhase;
             bg.rectTransform.localScale = Vector3.one * (1 + WalkZoom * (1 + p));
             bgNew.rectTransform.localScale = Vector3.one * (1 + WalkZoom * p);
             bgNew.color = new Color(1, 1, 1, p);
             // 歩く揺れ：一歩ごとに上下、二歩で左右
             float step = walking ? walkTime * StepsPerSec * Mathf.PI : 0;
-            Vector2 bob = walking ? new Vector2(Mathf.Sin(step) * 3, -Mathf.Abs(Mathf.Cos(step)) * 5 + 2.5f) : new Vector2(0, Mathf.Sin(now * 1.3f) * 4);
+            float amp = Mathf.Clamp01(speed);
+            Vector2 bob = walking ? new Vector2(Mathf.Sin(step) * 3 * amp, (-Mathf.Abs(Mathf.Cos(step)) * 5 + 2.5f) * amp) + new Vector2(0, Mathf.Sin(now * 1.3f) * 4 * (1 - amp))
+                                  : new Vector2(0, Mathf.Sin(now * 1.3f) * 4); // 立ち止まっている時は息づかいだけ
             bg.rectTransform.anchoredPosition = bob; bgNew.rectTransform.anchoredPosition = bob;
             walkBob = bob;
 
@@ -169,9 +182,17 @@ namespace ZombieSurvival.UnityView
 
             // 照準と命中表示
             var am = ctl.Aimer;
-            bool idleCross = am == null && (S.Status == Status.Encounter || S.Status == Status.Boss) && deathAt < 0; // 照準は戦闘中だけ
-            crosshair.enabled = idleCross;
-            if (idleCross) { crosshair.color = new Color(1, 1, 1, 0.55f); PutVirtual(crosshair, crosshair.texture, new Box(Aim.ViewW / 2 - 12, Aim.ViewH / 2 - 12, 24, 24)); }
+            bool fightNow = (S.Status == Status.Encounter || S.Status == Status.Boss) && deathAt < 0; // 照準は戦闘中だけ
+            crosshair.enabled = fightNow;
+            if (am != null && fightNow)
+            {
+                // 狙っている間：照準が画面の上を動きまわる。頭に重なると赤く、体なら黄色
+                var z = Aim.Zone(am.X, am.Y, BodyBox, am.BossMode);
+                crosshair.color = z == AimZone.Crit || z == AimZone.Head ? UIKit.Hex("#ff4d4d") : z == AimZone.Body ? UIKit.Hex("#fde68a") : Color.white;
+                float pulse = z == AimZone.Head || z == AimZone.Crit ? 1.25f : 1f;
+                PutVirtual(crosshair, crosshair.texture, new Box(am.X - 14 * pulse, am.Y - 14 * pulse, 28 * pulse, 28 * pulse));
+            }
+            else if (fightNow) { crosshair.color = new Color(1, 1, 1, 0.55f); PutVirtual(crosshair, crosshair.texture, new Box(Aim.ViewW / 2 - 12, Aim.ViewH / 2 - 12, 24, 24)); }
             float st = now - shotAt;
             hitText.enabled = st < 0.7f;
             if (hitText.enabled)
@@ -188,6 +209,15 @@ namespace ZombieSurvival.UnityView
             float ht = now - hurtAt;
             vignette.color = new Color(1, 0, 0, ht < 0.6f ? 0.85f * (1 - ht / 0.6f) : 0);
             Vector2 shake = ht < 0.3f ? Random.insideUnitCircle * 14 * (1 - ht / 0.3f) : Vector2.zero;
+            float jt = now - joltAt;
+            if (jt < 0.35f) shake += Random.insideUnitCircle * joltPow * (1 - jt / 0.35f);
+            // 大きい敵が近づいてくる時：一歩ごとに地面が揺れる
+            string heavy = lastBoss ? "boss" : lastEnemy?.Type;
+            if (fighting && (heavy == "brute" || heavy == "titan" || heavy == "boss"))
+            {
+                float et = now - encounterStart, stepT = 0.42f;
+                if (et < stepT * 4) { float ph = (et % stepT) / stepT; if (ph < 0.15f) shake += new Vector2(0, -Mathf.Sin(ph / 0.15f * Mathf.PI) * 10); }
+            }
 
             // やられた時：横に倒れこんで地面に落ちる。汚染なら緑に染まって起き上がる（ゾンビ化）
             float rot = 0, drop = 0;
@@ -227,7 +257,8 @@ namespace ZombieSurvival.UnityView
             BodyBox = null;
             if (type == null) return;
             var cfg = G.Data.EnemyView.TryGetValue(type, out var c) ? c : G.Data.EnemyView["normal"];
-            Aim.EnemyLayout(cfg, now - encounterStart, now, out double cx, out double foot, out double h);
+            float et = now - encounterStart;
+            Aim.EnemyLayout(cfg, et * EntranceSpeed(type), now, out double cx, out double foot, out double h);
 
             var tex = EnemyTex(type, out bool own);
             if (type == "horde" && !own)
@@ -236,12 +267,24 @@ namespace ZombieSurvival.UnityView
                 for (int i = 0; i < Aim.HordeSpots.Length; i++)
                 {
                     var s = Aim.HordeSpots[i];
+                    // 大群：1体ずつ霧の中から現れる
+                    float appear = Mathf.Clamp01((et - (4 - i) * 0.14f) / 0.25f);
+                    if (appear <= 0) continue;
                     BodyBox = Box.Union(BodyBox, Draw(enemyImgs[i], t1, cx + s[0] * h / 200, foot + s[1], h * s[2]));
+                    enemyImgs[i].color = new Color(appear, appear, appear, appear);
                 }
                 return;
             }
             BodyBox = Draw(enemyImgs[4], tex, cx, foot, h);
+            var im = enemyImgs[4];
+            if (type == "mutant" && et < 0.6f) im.enabled = ((int)(et * 30)) % 3 != 0;           // 変異体：ちらつきながら現れる
+            else if (type == "runner" && et < 0.25f) im.color = new Color(1, 0.6f, 0.6f, 1);       // 走ってくる：赤くぶれる
+            else if (type == "spreader") im.color = Color.Lerp(Color.white, UIKit.Hex("#bbf7d0"), 0.5f + 0.5f * Mathf.Sin(now * 4)); // 汚染をまく：緑っぽく脈打つ
+            if (et < 0.12f) im.color = new Color(0.1f, 0.1f, 0.1f, 1);                             // 最初は影だけ
         }
+
+        // 敵ごとの出てくる速さ（走る敵は一瞬で、大きい敵はのっそり）
+        static float EntranceSpeed(string type) => type == "runner" ? 2.4f : type == "brute" || type == "titan" ? 0.45f : type == "boss" ? 0.35f : type == "mutant" ? 1.4f : 1f;
 
         Box? Draw(RawImage img, Texture2D tex, double cx, double foot, double h)
         {
@@ -344,7 +387,8 @@ namespace ZombieSurvival.UnityView
         }
 
         // 歩きの速さ・ズームの強さ・消失点（道の先）の高さ。絵に合わせて調整する
-        const float WalkPeriod = 5.5f, WalkZoom = 0.12f, StepsPerSec = 1.3f, VanishY = 0.55f; // ゆっくり進む（酔いにくく）
+        const float WalkPeriod = 5.5f, WalkZoom = 0.12f, StepsPerSec = 1.3f, VanishY = 0.55f, WalkBoost = 1.6f;
+        public const float WalkTime = 2.2f; // 1回の「進む」で歩く時間
         Vector2 walkBob;
 
         static class Ctl

@@ -339,11 +339,16 @@ namespace ZombieSurvival.Core
             AdvancePhase();
         }
 
-        // ===== カバン（マス目） =====
-        public bool CanPlace(int w, int h, int x, int y, InvItem ignore = null)
+        // ===== カバン（マス目）・ストレージ =====
+        public bool InStorage(InvItem it) => S.Storage.Contains(it);
+        List<InvItem> ListOf(bool storage) => storage ? S.Storage : S.Bag;
+        int ColsOf(bool storage) => storage ? S.StorageCols : S.Cols;
+        int RowsOf(bool storage) => storage ? S.StorageRows : S.Rows;
+
+        public bool CanPlaceIn(bool storage, int w, int h, int x, int y, InvItem ignore = null)
         {
-            if (x < 0 || y < 0 || x + w > S.Cols || y + h > S.Rows) return false;
-            foreach (var it in S.Bag)
+            if (x < 0 || y < 0 || x + w > ColsOf(storage) || y + h > RowsOf(storage)) return false;
+            foreach (var it in ListOf(storage))
             {
                 if (it == ignore) continue;
                 bool hit = !(x + w <= it.X || x >= it.X + it.W || y + h <= it.Y || y >= it.Y + it.H);
@@ -351,14 +356,16 @@ namespace ZombieSurvival.Core
             }
             return true;
         }
-        bool FindSpot(int w, int h, out int fx, out int fy, out int fw, out int fh)
+        public bool CanPlace(int w, int h, int x, int y, InvItem ignore = null) => CanPlaceIn(false, w, h, x, y, ignore);
+        bool FindSpot(int w, int h, out int fx, out int fy, out int fw, out int fh) => FindSpotIn(false, w, h, out fx, out fy, out fw, out fh);
+        bool FindSpotIn(bool storage, int w, int h, out int fx, out int fy, out int fw, out int fh)
         {
             for (int r = 0; r < 2; r++)
             {
                 int tw = r == 0 ? w : h, th = r == 0 ? h : w;
-                for (int y = 0; y <= S.Rows - th; y++)
-                    for (int x = 0; x <= S.Cols - tw; x++)
-                        if (CanPlace(tw, th, x, y)) { fx = x; fy = y; fw = tw; fh = th; return true; }
+                for (int y = 0; y <= RowsOf(storage) - th; y++)
+                    for (int x = 0; x <= ColsOf(storage) - tw; x++)
+                        if (CanPlaceIn(storage, tw, th, x, y)) { fx = x; fy = y; fw = tw; fh = th; return true; }
             }
             fx = fy = fw = fh = 0;
             return false;
@@ -411,26 +418,67 @@ namespace ZombieSurvival.Core
             if (st.Count <= 0) S.Bag.Remove(st);
         }
 
-        public bool MoveItem(InvItem it, int x, int y)
+        public bool MoveItem(InvItem it, int x, int y) => PlaceItem(it, x, y, false);
+
+        // つかんだアイテムを置く（rotated = つかんでいる間に回した）。同じ入れ物の中での移動
+        public bool PlaceItem(InvItem it, int x, int y, bool rotated)
         {
-            if (!CanPlace(it.W, it.H, x, y, it)) return false;
-            it.X = x; it.Y = y; return true;
+            bool st = InStorage(it);
+            int w = rotated ? it.H : it.W, h = rotated ? it.W : it.H;
+            if (!CanPlaceIn(st, w, h, x, y, it)) return false;
+            it.X = x; it.Y = y; it.W = w; it.H = h; return true;
         }
+
+        // 回転：その場で回せなければ、近くへずらして入る所を探す（テトリスの「Tスピン」のように、すき間へ回し入れる）
+        static readonly int[][] Kicks = {
+            new[]{0,0}, new[]{-1,0}, new[]{1,0}, new[]{0,-1}, new[]{0,1}, new[]{-1,-1}, new[]{1,-1}, new[]{-1,1}, new[]{1,1},
+            new[]{-2,0}, new[]{2,0}, new[]{0,-2}, new[]{0,2}, new[]{-2,-1}, new[]{2,-1}, new[]{-2,1}, new[]{2,1}, new[]{-1,-2}, new[]{1,-2}, new[]{-1,2}, new[]{1,2} };
         public bool RotateItem(InvItem it)
         {
-            if (!CanPlace(it.H, it.W, it.X, it.Y, it)) return false;
-            int t = it.W; it.W = it.H; it.H = t; return true;
+            bool st = InStorage(it);
+            int nw = it.H, nh = it.W;
+            // 真ん中を軸に回した位置から試す
+            int cx = it.X + (it.W - nw) / 2, cy = it.Y + (it.H - nh) / 2;
+            foreach (var bx in new[] { new[] { cx, cy }, new[] { it.X, it.Y } })
+                foreach (var k in Kicks)
+                {
+                    int x = bx[0] + k[0], y = bx[1] + k[1];
+                    if (CanPlaceIn(st, nw, nh, x, y, it)) { it.X = x; it.Y = y; it.W = nw; it.H = nh; return true; }
+                }
+            return false;
         }
+
         public void DiscardItem(InvItem it)
         {
-            if (!S.Bag.Remove(it)) return;
+            if (!S.Bag.Remove(it) && !S.Storage.Remove(it)) return;
             Log($"「{Data.Items[it.Id].Name}」を捨てた。", LogKind.Warning);
+        }
+
+        // カバン ⇔ ストレージ（セーフルームの中だけ）。TransferItem は空いている所へ自動で、TransferItemTo は指定したマスへ
+        public bool TransferItem(InvItem it) => Transfer(it, true, 0, 0, false);
+        public bool TransferItemTo(InvItem it, int x, int y, bool rotated = false) => Transfer(it, false, x, y, rotated);
+        bool Transfer(InvItem it, bool auto, int x, int y, bool rotated)
+        {
+            if (S.Status != Status.Shelter) return false;
+            bool from = InStorage(it), to = !from;
+            if (!ListOf(from).Contains(it)) return false;
+            int w = rotated ? it.H : it.W, h = rotated ? it.W : it.H;
+            if (auto)
+            {
+                if (!FindSpotIn(to, w, h, out x, out y, out w, out h)) { Log(to ? "ストレージに空きがない！" : "カバンに空きがない！", LogKind.Danger); return false; }
+            }
+            else if (!CanPlaceIn(to, w, h, x, y)) return false;
+            ListOf(from).Remove(it);
+            it.X = x; it.Y = y; it.W = w; it.H = h;
+            ListOf(to).Add(it);
+            Log(to ? $"「{Data.Items[it.Id].Name}」をストレージに預けた。" : $"「{Data.Items[it.Id].Name}」をストレージから取り出した。", LogKind.Success);
+            return true;
         }
 
         // ===== アイテムを使う =====
         public bool CanUse(InvItem it)
         {
-            if (S.Status == Status.GameOver || S.Status == Status.Clear) return false;
+            if (S.Status == Status.GameOver || S.Status == Status.Clear || !S.Bag.Contains(it)) return false; // ストレージの中身は使えない
             switch (it.Id)
             {
                 case "bandage": case "medkit": case "antibiotics": case "canned_food": case "dog_food": case "raw_meat": return true;
@@ -501,6 +549,15 @@ namespace ZombieSurvival.Core
             RollShop();
             Emit(GameFx.Shelter);
         }
+        // テスト用：次のセーフルームまで飛ぶ（Unity エディタの F9 からだけ呼ぶ）
+        public void DebugJumpToShelter()
+        {
+            if (S.Status == Status.GameOver || S.Status == Status.Clear || S.Phase >= 91) return;
+            S.Phase = (S.Phase - 1) / 10 * 10 + 11;
+            S.CurrentEnemy = null; S.FoundItems.Clear(); S.Choice.Clear();
+            EnterShelter();
+        }
+
         public void LeaveShelter()
         {
             if (S.Status != Status.Shelter) return;

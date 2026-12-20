@@ -57,6 +57,8 @@ namespace ZombieSurvival.Core
         public int Cols = 5, Rows = 3;
         public bool BoughtBackpack;
         public List<InvItem> Bag = new List<InvItem>();
+        public List<InvItem> Storage = new List<InvItem>();   // セーフルームのストレージ（そのプレイの間ずっと残る）
+        public int StorageCols = 8, StorageRows = 4;
         public Enemy CurrentEnemy;
         public List<FoundItem> FoundItems = new List<FoundItem>();
         public List<ChoiceOption> Choice = new List<ChoiceOption>();
