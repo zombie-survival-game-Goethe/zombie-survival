@@ -82,7 +82,8 @@ namespace ZombieSurvival.UnityView
                 case "trap":
                     jawAt = now;
                     if (ArtTrap != null) jawL.texture = jawR.texture = ArtTrap;
-                    Burst(new Vector2(960, 1000), 30, UIKit.Hex("#e5e7eb"), 800, 0.6f, 8, 1200);
+                    for (int i = 0; i < 26; i++)   // 噛み合った瞬間の火花（0.25秒遅れ）
+                        Spawn(Pixel, new Vector2(Random.Range(500f, 1420f), 710), Random.insideUnitCircle * 900, UIKit.Hex("#fde68a"), 0.6f, 16, 4, 1400, 0.25f);
                     break;
                 case "slash":
                     slashAt = now;
@@ -95,9 +96,9 @@ namespace ZombieSurvival.UnityView
                     crackAt = now; crackPos = new Vector2(Random.Range(700f, 1220f), Random.Range(380f, 600f));
                     crack.rectTransform.anchoredPosition = new Vector2(crackPos.x, -crackPos.y);
                     crack.rectTransform.localRotation = Quaternion.Euler(0, 0, Random.Range(0f, 360f));
-                    for (int i = 0; i < 45; i++)
+                    for (int i = 0; i < 60; i++)
                         Spawn(Pixel, crackPos + Random.insideUnitCircle * 60, new Vector2(Random.Range(-260f, 260f), Random.Range(-300f, 50f)),
-                              new Color(0.75f, 0.92f, 1f, 0.9f), Random.Range(0.9f, 1.6f), Random.Range(10f, 26f), 6, 1400, 0);
+                              new Color(0.75f, 0.92f, 1f, 0.95f), Random.Range(1f, 1.8f), Random.Range(18f, 44f), 10, 1400, 0);
                     break;
                 case "shutter":
                     shutterAt = now; shutterUpAt = -9;
@@ -108,12 +109,12 @@ namespace ZombieSurvival.UnityView
                     if (shutter.enabled) shutterUpAt = now;   // シャッターをこじ開けた → 上がる
                     break;
                 case "rustle":
-                    for (int i = 0; i < 40; i++)
+                    for (int i = 0; i < 70; i++)
                     {
                         bool left = i % 2 == 0;
                         Spawn(Pixel, new Vector2(left ? Random.Range(0f, 500f) : Random.Range(1420f, 1920f), Random.Range(760f, 1060f)),
                               new Vector2(left ? Random.Range(40f, 260f) : Random.Range(-260f, -40f), Random.Range(-420f, -160f)),
-                              Color.Lerp(UIKit.Hex("#65a30d"), UIKit.Hex("#a3e635"), Random.value), Random.Range(1f, 1.6f), Random.Range(12f, 22f), 8, 500, i * 0.02f);
+                              Color.Lerp(UIKit.Hex("#4d7c0f"), UIKit.Hex("#bef264"), Random.value), Random.Range(1.2f, 2f), Random.Range(26f, 48f), 14, 420, (i % 3) * 0.25f + Random.value * 0.1f);
                     }
                     break;
                 case "scream":
@@ -121,9 +122,11 @@ namespace ZombieSurvival.UnityView
                     break;
                 case "quake":
                     quakeAt = now;
-                    for (int i = 0; i < 70; i++)
-                        Spawn(Pixel, new Vector2(Random.Range(0f, 1920f), Random.Range(-40f, 60f)), new Vector2(Random.Range(-30f, 30f), Random.Range(0f, 120f)),
-                              new Color(0.65f, 0.58f, 0.48f, 0.9f), Random.Range(1.2f, 2.2f), Random.Range(6f, 14f), 4, 700, Random.value * 0.8f);
+                    for (int i = 0; i < 130; i++)
+                        Spawn(Pixel, new Vector2(Random.Range(0f, 1920f), Random.Range(-40f, 60f)), new Vector2(Random.Range(-30f, 30f), Random.Range(0f, 160f)),
+                              new Color(0.7f, 0.62f, 0.5f, 0.95f), Random.Range(1.4f, 2.4f), Random.Range(12f, 26f), 6, 700, Random.value * 1f);
+                    for (int i = 0; i < 6; i++)   // 天井から落ちる土けむり
+                        Spawn(Soft, new Vector2(Random.Range(200f, 1720f), 40), new Vector2(0, Random.Range(60f, 140f)), new Color(0.55f, 0.48f, 0.4f, 0.6f), 2f, 200, 600, 0, i * 0.2f).Spin = 0;
                     break;
             }
         }
@@ -174,31 +177,33 @@ namespace ZombieSurvival.UnityView
 
             // --- トラバサミ：上下のあごが「ガチン」と噛み合う ---
             float j = now - jawAt;
-            bool jaw = j >= 0 && j < 1.1f;
+            bool jaw = j >= 0 && j < 1.35f;
             jawL.enabled = jawR.enabled = jaw;
             if (jaw)
             {
-                float k = Mathf.Clamp01(j / 0.08f);
-                float open = (1 - k) * 520 + (j > 0.08f && j < 0.2f ? Mathf.Sin((j - 0.08f) / 0.12f * Mathf.PI) * 30 : 0);
+                // 最初の0.25秒：あごが大きく開いて、ぶるぶる震える（来るぞ…）→ 一気に「ガチン」
+                const float snapAt = 0.25f;
+                float k = Mathf.Clamp01((j - snapAt) / 0.07f);
+                float open = j < snapAt ? 330 + Mathf.Sin(j * 90) * 8 : (1 - k) * 330 + (j > snapAt + 0.07f && j < snapAt + 0.2f ? Mathf.Sin((j - snapAt - 0.07f) / 0.13f * Mathf.PI) * 30 : 0);
                 float jh = ArtTrap != null ? Mathf.Min(520, 2000f * ArtTrap.height / ArtTrap.width) : 420;
                 jawL.rectTransform.sizeDelta = jawR.rectTransform.sizeDelta = new Vector2(2000, jh);
                 jawL.rectTransform.anchoredPosition = new Vector2(960, -(860 + open));   // 下あご（歯が上向き）
                 jawR.rectTransform.anchoredPosition = new Vector2(960, -(560 - open));   // 上あご
-                float a = j > 0.7f ? 1 - (j - 0.7f) / 0.4f : 1;
+                float a = j < 0.06f ? j / 0.06f : j > 0.95f ? 1 - (j - 0.95f) / 0.4f : 1;
                 jawL.color = jawR.color = new Color(1, 1, 1, a);
             }
 
             // --- 刃：画面を斜めに横切り、赤い傷が残る ---
             float sl = now - slashAt;
-            if (ArtSlash != null && sl >= 0 && sl < 0.9f)
+            if (ArtSlash != null && sl >= 0 && sl < 0.95f)
             {
                 // 刃の絵：画面の左上から右下へ一気に伸びて、ゆっくり消える
-                float k = Mathf.Clamp01(sl / 0.1f);
+                float k = 1 - Mathf.Pow(1 - Mathf.Clamp01(sl / 0.22f), 3);   // 0.22秒かけてシュッと伸びる
                 slash.rectTransform.sizeDelta = new Vector2(1500, 1500);
                 slash.rectTransform.localRotation = Quaternion.identity;
                 slash.rectTransform.anchoredPosition = new Vector2(960, -540);
                 slash.rectTransform.localScale = new Vector3(0.3f + 0.7f * k, 0.3f + 0.7f * k, 1);
-                slash.color = new Color(1, 1, 1, sl < 0.4f ? 1 : 1 - (sl - 0.4f) / 0.5f);
+                slash.color = new Color(1, 1, 1, sl < 0.5f ? 1 : 1 - (sl - 0.5f) / 0.4f);
             }
             else if (ArtSlash == null && sl >= 0 && sl < 0.14f)
             {

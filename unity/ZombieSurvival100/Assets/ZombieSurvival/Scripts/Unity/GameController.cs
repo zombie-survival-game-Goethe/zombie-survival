@@ -93,7 +93,7 @@ namespace ZombieSurvival.UnityView
                     case "shutter": view.Jolt(10, 0.3f); break;
                     case "glass": view.Jolt(5, 0.2f); break;
                     case "chem": case "chem_masked": view.Jolt(14, 0.4f); break;
-                    case "rustle": view.Jolt(3, 0.6f); break;
+                    case "rustle": view.Jolt(6, 1.2f); break;
                 }
             }
         }
