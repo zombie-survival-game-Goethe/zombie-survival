@@ -24,7 +24,7 @@ namespace ZombieSurvival.UnityView
         Button shopTab, storageTab;
         float walkUntil = -1; Action afterWalk;   // 「先へ進む」を押してから歩いている間
         int prevHp, prevInf, prevHun, prevGold, prevStall; bool prevLock, statsReady;
-        float itemShownAt = -9; int prevFound;
+        float itemShownAt = -9; int prevFound; float lastCueAt = -9;
         Image dim;                                // カバンを開いた時の暗い幕
         RectTransform itemBox; Text itemTitle, itemName, itemDesc, itemSize; RawImage itemIcon; Button takeBtn, dropBtn, skipAllBtn;
         string itemKey;
@@ -41,6 +41,7 @@ namespace ZombieSurvival.UnityView
             data = d;
             Engine = new GameEngine(d);
             HookEngine();
+            HookCues();
             sfx = gameObject.AddComponent<Sfx>();
             BuildCanvas();
             BuildTitle();
@@ -64,12 +65,40 @@ namespace ZombieSurvival.UnityView
                         bool strong = t == "brute" || t == "titan" || t == "horde" || t == "mutant";
                         fx.EnemyIntro(strong); view.Jolt(strong ? 16 : 10);
                     }
-                    else { fx.Warning(); view.Jolt(6); }   // ハプニング・イベント：警告灯
+                    else if (Time.time - lastCueAt > 0.05f) { fx.Warning(); view.Jolt(6); }   // イベント：警告灯（専用の演出がある時は出さない）
                 }
                 else if (f == GameFx.BossIntro) { fx.BossIntro(); view.Jolt(22); }
                 else if (f == GameFx.Heal) fx.Heal();
             };
         }
+
+        // ハプニングの専用演出（ガス爆発・薬品・罠・警報など）
+        void HookCues()
+        {
+            Engine.Cue += PlayCue;
+        }
+
+        void PlayCue(string k)
+        {
+            {
+                lastCueAt = Time.time;
+                if (fx == null) return;
+                fx.Happening(k);
+                switch (k)
+                {
+                    case "explosion": view.Jolt(34, 0.7f); break;
+                    case "trap": view.Jolt(18, 0.3f); break;
+                    case "slash": view.Jolt(12, 0.25f); break;
+                    case "quake": view.Jolt(20, 2.2f); break;
+                    case "shutter": view.Jolt(10, 0.3f); break;
+                    case "glass": view.Jolt(5, 0.2f); break;
+                    case "chem": case "chem_masked": view.Jolt(14, 0.4f); break;
+                    case "rustle": view.Jolt(3, 0.6f); break;
+                }
+            }
+        }
+        static readonly string[] DebugCues = { "explosion", "chem", "chem_masked", "trap", "slash", "siren", "glass", "shutter", "pry", "rustle", "scream", "quake" };
+        int debugCue;
 
         void BuildCanvas()
         {
@@ -331,6 +360,7 @@ namespace ZombieSurvival.UnityView
             var S = Engine.S;
             if (KeyEsc()) { Aimer = null; resultAt = -1; ShowTitle(); return; } // Esc でタイトルへ（全画面でもやめられる）
 #if UNITY_EDITOR
+            if (KeyF10()) { var k = DebugCues[debugCue++ % DebugCues.Length]; PlayCue(k); Toast("演出テスト：" + k); } // テスト用：演出を順番に
             if (KeyF9()) { Aimer = null; walkUntil = -1; afterWalk = null; Engine.DebugJumpToShelter(); AfterAction(); } // テスト用：次のセーフルームへ
 #endif
 
@@ -440,6 +470,8 @@ namespace ZombieSurvival.UnityView
             if (KeyTab()) bagOpen = !bagOpen;
             if (S.Status == Status.Shelter) bagOpen = false;   // お店に着いたら「開きっぱなし」は終わり（お店ではカバンが出る）
             bagRoot.gameObject.SetActive(bagOpen || S.Status == Status.Shelter);
+            fx.Focus = S.Status == Status.Choice;        // 選択肢の間はまわりを暗く
+            fx.HoldShutter = S.Status == Status.Choice;  // シャッターは選んでいる間は下りたまま
             bool inStorage = S.Status == Status.Shelter && shelterTab == 1;
             storage.gameObject.SetActive(inStorage);
             bag.TransferMode = inStorage; storage.TransferMode = inStorage;
@@ -497,6 +529,16 @@ namespace ZombieSurvival.UnityView
             return k != null && k.escapeKey.wasPressedThisFrame;
 #else
             return Input.GetKeyDown(KeyCode.Escape);
+#endif
+        }
+
+        static bool KeyF10()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var k = UnityEngine.InputSystem.Keyboard.current;
+            return k != null && k.f10Key.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.F10);
 #endif
         }
 

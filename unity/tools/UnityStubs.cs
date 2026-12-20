@@ -9,8 +9,8 @@ namespace UnityEngine {
   public class Transform : Component { public void SetParent(Transform p,bool w){} public int childCount=>0; public Transform GetChild(int i)=>null; public void SetSiblingIndex(int i){} public int GetSiblingIndex()=>0; public void SetAsLastSibling(){} public Quaternion localRotation; public Vector3 localScale; }
   public class RectTransform : Transform { public Vector2 anchorMin,anchorMax,pivot,anchoredPosition,sizeDelta,offsetMin,offsetMax; }
   public struct Vector2 { public float x,y; public Vector2(float x,float y){this.x=x;this.y=y;} public static Vector2 zero, one; public static Vector2 operator+(Vector2 a,Vector2 b)=>a; public static Vector2 operator-(Vector2 a,Vector2 b)=>a; public static Vector2 operator*(Vector2 a,float b)=>a; public static Vector2 operator/(Vector2 a,float b)=>a; public static Vector2 operator*(float b,Vector2 a)=>a; public Vector2 normalized=>this; public static Vector2 Lerp(Vector2 a,Vector2 b,float t)=>a; public static float Distance(Vector2 a,Vector2 b)=>0; }
-  public struct Vector3 { public static Vector3 one; public static Vector3 operator*(Vector3 a,float b)=>a; }
-  public struct Quaternion { public static Quaternion Euler(float x,float y,float z)=>default(Quaternion); public static Quaternion operator*(Quaternion a,Quaternion b)=>a; }
+  public struct Vector3 { public Vector3(float x,float y,float z){} public static Vector3 one; public static Vector3 operator*(Vector3 a,float b)=>a; }
+  public struct Quaternion { public static Quaternion identity; public static Quaternion Euler(float x,float y,float z)=>default(Quaternion); public static Quaternion operator*(Quaternion a,Quaternion b)=>a; }
   public struct Color { public float r,g,b,a; public Color(float r,float g,float b,float a=1){this.r=r;this.g=g;this.b=b;this.a=a;} public static Color white,black,red; public static Color Lerp(Color a,Color b,float t)=>a; }
   public struct Color32 { public byte r,g,b,a; public Color32(byte r,byte g,byte b,byte a){this.r=r;this.g=g;this.b=b;this.a=a;} }
   public static class ColorUtility { public static bool TryParseHtmlString(string s,out Color c){c=default(Color);return true;} }
@@ -19,8 +19,8 @@ namespace UnityEngine {
   public class Texture2D : Texture { public Texture2D(int w,int h,TextureFormat f,bool m){} public Color32[] GetPixels32()=>null; public void SetPixels32(Color32[] p){} public void Apply(){} }
   public class TextAsset : Object { public string text; } public class Font : Object {}
   public static class Resources { public static T Load<T>(string p) where T:Object=>null; public static T GetBuiltinResource<T>(string p) where T:Object=>null; }
-  public static class Mathf { public const float PI=3.14f; public static float Sin(float f)=>f; public static float Cos(float f)=>f; public static float Abs(float f)=>f; public static float Sqrt(float f)=>f; public static float Clamp01(float f)=>f; public static float Clamp(float f,float a,float b)=>f; public static int Clamp(int f,int a,int b)=>f; public static float Lerp(float a,float b,float t)=>a; public static float Pow(float a,float b)=>a; public static float Round(float f)=>f; public static int RoundToInt(float f)=>0; public static float Min(float a,float b)=>a; public static int Min(int a,int b)=>a; public static int FloorToInt(float f)=>0; public static float Floor(float f)=>f; public static float Exp(float f)=>f; public static float Max(float a,float b)=>a; public static float Atan2(float y,float x)=>0; }
-  public enum KeyCode{Space,Tab,Escape,R,F9} public static class Input { public static bool GetKeyDown(KeyCode k)=>false; public static bool GetMouseButtonDown(int b)=>false; }
+  public static class Mathf { public const float PI=3.14f; public static float Sin(float f)=>f; public static float Cos(float f)=>f; public static float Abs(float f)=>f; public static float Sqrt(float f)=>f; public static float Clamp01(float f)=>f; public static float Clamp(float f,float a,float b)=>f; public static int Clamp(int f,int a,int b)=>f; public static float Lerp(float a,float b,float t)=>a; public static float Pow(float a,float b)=>a; public static float Round(float f)=>f; public static int RoundToInt(float f)=>0; public static float Min(float a,float b)=>a; public static int Min(int a,int b)=>a; public static int FloorToInt(float f)=>0; public static float Floor(float f)=>f; public static float Exp(float f)=>f; public static float Max(float a,float b)=>a; public static float MoveTowards(float a,float b,float d)=>a; public static float Atan2(float y,float x)=>0; }
+  public enum KeyCode{Space,Tab,Escape,R,F9,F10} public static class Input { public static bool GetKeyDown(KeyCode k)=>false; public static bool GetMouseButtonDown(int b)=>false; }
   public static class Random { public static Vector2 insideUnitCircle; public static float value; public static float Range(float a,float b)=>a; }
   public static class Time { public static float time, deltaTime; }
   public static class Application { public static int targetFrameRate; public static void Quit(){} public static void Quit(int c){} }
@@ -60,7 +60,7 @@ namespace UnityEngine.UI {
   public class GridLayoutGroup : LayoutGroup { public enum Constraint{FixedColumnCount} public Vector2 cellSize, spacing; public Constraint constraint; public int constraintCount; }
 }
 namespace UnityEngine.InputSystem {
-  public class KeyControl { public bool wasPressedThisFrame; } public class Keyboard { public static Keyboard current; public KeyControl spaceKey, tabKey, escapeKey, rKey, f9Key; } public class ButtonControl { public bool wasPressedThisFrame; } public class Mouse { public static Mouse current; public ButtonControl rightButton; }
+  public class KeyControl { public bool wasPressedThisFrame; } public class Keyboard { public static Keyboard current; public KeyControl spaceKey, tabKey, escapeKey, rKey, f9Key, f10Key; } public class ButtonControl { public bool wasPressedThisFrame; } public class Mouse { public static Mouse current; public ButtonControl rightButton; }
 }
 namespace UnityEngine.InputSystem.UI { public class InputSystemUIInputModule : UnityEngine.EventSystems.UIBehaviour {} }
 namespace UnityEditor {

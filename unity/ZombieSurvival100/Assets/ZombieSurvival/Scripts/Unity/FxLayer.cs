@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 namespace ZombieSurvival.UnityView
 {
-    public class FxLayer : MonoBehaviour
+    public partial class FxLayer : MonoBehaviour
     {
         class P
         {
@@ -51,6 +51,7 @@ namespace ZombieSurvival.UnityView
             Center(bang.rectTransform); bang.rectTransform.sizeDelta = new Vector2(400, 400);
             var o = bang.gameObject.AddComponent<Outline>(); o.effectColor = Color.black; o.effectDistance = new Vector2(6, -6);
             bang.enabled = false;
+            BuildHappenings();
             foreach (var g in GetComponentsInChildren<Graphic>()) g.raycastTarget = false; // 演出はクリックを邪魔しない
         }
 
@@ -177,6 +178,8 @@ namespace ZombieSurvival.UnityView
                 }
             }
 
+            UpdateHappenings(now);
+
             // 暗転（ゾンビ出現）
             float dk = (now - darkAt) / darkDur;
             dark.color = new Color(0, 0, 0, dk < 0 || dk > 1 ? 0 : darkMax * (dk < 0.25f ? 1 : 1 - (dk - 0.25f) / 0.75f));
@@ -231,7 +234,7 @@ namespace ZombieSurvival.UnityView
             }
         }
 
-        public bool Jolting(float now) => now - darkAt < 0.3f || (now - barsAt > 0.2f && now - barsAt < 0.45f);
+        public bool JoltingOld(float now) => now - darkAt < 0.3f || (now - barsAt > 0.2f && now - barsAt < 0.45f);
 
         // ===== コードで作る画像 =====
         static void MakeTextures()

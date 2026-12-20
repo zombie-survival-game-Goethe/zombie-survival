@@ -16,7 +16,7 @@ namespace ZombieSurvival.UnityView
         RawImage bg, bgNew, weapon, crosshair, vignette, flash, zombieTint;
         float walkPhase, walkTime; // 前に歩く演出（0〜1をくり返す）
         float walkStart = -9, walkEnd = -9;  // 「先へ進む」を押した時だけ歩く
-        float joltAt = -9, joltPow;
+        float joltAt = -9, joltPow, joltDur = 0.35f;
         readonly List<RawImage> enemyImgs = new List<RawImage>();
         readonly List<RawImage> dyingImgs = new List<RawImage>();
         Text hitText, topText, centerText;
@@ -112,7 +112,7 @@ namespace ZombieSurvival.UnityView
         // 「先へ進む」を押した：dur 秒だけ前へ歩く（ゆっくり歩き出して、止まる）
         public void StartWalk(float dur) { walkStart = Time.time; walkEnd = Time.time + dur; }
         public bool Walking => Time.time < walkEnd;
-        public void Jolt(float pow) { joltAt = Time.time; joltPow = pow; }
+        public void Jolt(float pow, float dur = 0.35f) { joltAt = Time.time; joltPow = pow; joltDur = dur; }
         public void ResetRun() { walkEnd = -9; deathAt = -1; lastEnemy = null; lastBoss = false; foreach (var d in dyingImgs) d.enabled = false; }
 
         void StartDying()
@@ -210,7 +210,7 @@ namespace ZombieSurvival.UnityView
             vignette.color = new Color(1, 0, 0, ht < 0.6f ? 0.85f * (1 - ht / 0.6f) : 0);
             Vector2 shake = ht < 0.3f ? Random.insideUnitCircle * 14 * (1 - ht / 0.3f) : Vector2.zero;
             float jt = now - joltAt;
-            if (jt < 0.35f) shake += Random.insideUnitCircle * joltPow * (1 - jt / 0.35f);
+            if (jt < joltDur) shake += Random.insideUnitCircle * joltPow * (1 - jt / joltDur);
             // 大きい敵が近づいてくる時：一歩ごとに地面が揺れる
             string heavy = lastBoss ? "boss" : lastEnemy?.Type;
             if (fighting && (heavy == "brute" || heavy == "titan" || heavy == "boss"))

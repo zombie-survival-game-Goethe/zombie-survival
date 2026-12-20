@@ -15,6 +15,9 @@ namespace ZombieSurvival.Core
         public readonly GameData Data;
         public GameState S { get; private set; } = new GameState();
         public event Action<GameFx> Fx;
+        // ハプニングごとの専用演出の合図（"explosion" "chem" "trap" など。画面側が絵を出す）
+        public event Action<string> Cue;
+        void CueFx(string kind) => Cue?.Invoke(kind);
         public event Action<LogEntry> Logged;
         readonly Random rng;
         public List<string> ShopStock = new List<string>();

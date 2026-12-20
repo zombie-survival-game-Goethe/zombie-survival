@@ -132,6 +132,7 @@ namespace ZombieSurvival.Core
             if (e.Stall == 0 && !e.Titan) S.ActiveEvents.Add(e.Id);
             Log($"【フェーズ {S.Phase} イベント】 {e.Icon} {e.Name}：{e.Text}", LogKind.Warning);
             Emit(GameFx.Alarm);
+            if (e.Titan) CueFx("quake");
             if (e.Titan) S.Forced = new ForcedEncounter { Type = "titan", StageIdx = idx, Reason = "🗿 地響きと共にタイタンが姿を現した！" };
             AdvancePhase();
             if (e.Stall > 0) S.StallPhases += e.Stall;
@@ -195,7 +196,7 @@ namespace ZombieSurvival.Core
         ChoiceOption CrowbarOption(string label, Action run)
         {
             bool has = S.Has("crowbar");
-            return new ChoiceOption { Label = has ? $"🔧 {label} (バールは壊れる)" : $"🔒 {label} (バールが必要)", Disabled = !has, Run = () => { UseCrowbar(); run(); } };
+            return new ChoiceOption { Label = has ? $"🔧 {label} (バールは壊れる)" : $"🔒 {label} (バールが必要)", Disabled = !has, Run = () => { CueFx("pry"); UseCrowbar(); run(); } };
         }
         ChoiceOption LeaveOption(string label = "🚶 立ち去る", string msg = "関わらずに先へ進んだ。")
             => new ChoiceOption { Label = label, Run = () => PassAlong(msg) };
@@ -232,10 +233,12 @@ namespace ZombieSurvival.Core
                     }
                 // --- 農場 ---
                 case "farm_trap":
+                    CueFx("trap");
                     Damage(20, $"{P} 🪤 草むらに隠れたトラップを踏んだ！ 20 ダメージ！");
                     OfferItems(new[] { F("bear_trap") }, "足元に挟まっていたのは使えそうなトラバサミだ。");
                     return;
                 case "corn":
+                    CueFx("rustle");
                     PresentChoice($"{P} 🌽 トウモロコシ畑からガサガサと物音がする…",
                         new ChoiceOption { Label = "👀 確認する", Run = () => { if (Rand() < 0.5) StartEncounter(null, "物音の正体はゾンビだった！"); else OfferItems(new[] { F("canned_food") }, "🐿️ 動物が缶詰を漁っていた。逃げた後に未開封の缶詰が残っている！"); } },
                         LeaveOption("🚶 確認しない", "物音を無視して先へ進んだ。"));
@@ -245,6 +248,7 @@ namespace ZombieSurvival.Core
                     {
                         bool canShoot = (S.Has("handgun") || S.Has("shotgun")) && S.AmmoCount > 0;
                         Action reward = () => OfferItems(new[] { F("canned_food"), F("antibiotics") }, "🙏 救出した生存者がお礼に物資をくれた！");
+                        CueFx("scream");
                         PresentChoice($"{P} 🆘 ゾンビに襲われている生存者を発見！助ける？",
                             new ChoiceOption { Label = canShoot ? "🔫 銃で助ける (弾薬1発を消費)" : "🔫 銃で助ける (銃と弾薬が必要)", Disabled = !canShoot, Run = () => { ConsumeAmmo(); Emit(GameFx.Shoot); reward(); } },
                             new ChoiceOption { Label = S.Has("flare") ? "🏮 発煙筒で助ける (発煙筒を消費)" : "🏮 発煙筒で助ける (発煙筒が必要)", Disabled = !S.Has("flare"), Run = () => { RemoveOne("flare"); reward(); } },
@@ -252,16 +256,19 @@ namespace ZombieSurvival.Core
                         return;
                     }
                 case "gas_explosion":
+                    CueFx("explosion");
                     Damage(20, $"{P} 💥 民家でガス爆発が起きた！ 20 ダメージ！");
                     AdvancePhase(); return;
                 // --- 学校・警察署 ---
                 case "shutter":
+                    CueFx("shutter");
                     PresentChoice($"{P} 🚪 防火シャッターが降りて道が塞がれている。奥に物資が見える…",
                         CrowbarOption("バールでこじ開ける", () => OfferItems(new[] { F("canned_food"), F("ammo", Data.AmmoPerPickup), F("bandage") }, "シャッターをこじ開けた！")),
                         LeaveOption());
                     return;
                 case "glass":
                     S.NextEncounterBonus = 0.10;
+                    CueFx("glass");
                     Log($"{P} 🪟 窓ガラスが散乱している。歩くたびに音が響く…次のフェーズの遭遇率+10%。", LogKind.Warning);
                     AdvancePhase(); return;
                 case "extinguisher":
@@ -274,6 +281,7 @@ namespace ZombieSurvival.Core
                     StartEncounter("riot", $"{P} 🛡️ 防護服に身を包んだ機動隊がゾンビ化している！"); return;
                 // --- 病院 ---
                 case "chem_explosion":
+                    CueFx(S.Has("gas_mask") ? "chem_masked" : "chem");
                     if (S.Has("gas_mask")) Log($"{P} 🧪 薬品が爆発し汚染ガスが蔓延！…ガスマスクで防いだ！", LogKind.Success);
                     else { S.Infection += 30; Log($"{P} 🧪 薬品が爆発し汚染ガスが蔓延！ 汚染度+30！", LogKind.Danger); Emit(GameFx.PlayerHurt); }
                     AdvancePhase(); return;
@@ -284,6 +292,7 @@ namespace ZombieSurvival.Core
                 // --- モール ---
                 case "alarm":
                     S.Forced = new ForcedEncounter { Type = "horde", Reason = "🚨 防犯アラームに引き寄せられた大群が押し寄せてきた！" };
+                    CueFx("siren");
                     Log($"{P} 🚨 防犯アラームがけたたましく鳴り響く！次のフェーズでゾンビの大群が来る…！", LogKind.Danger);
                     Emit(GameFx.Alarm);
                     AdvancePhase(); return;
@@ -301,6 +310,7 @@ namespace ZombieSurvival.Core
                         if (metal != null)
                         {
                             S.Forced = new ForcedEncounter { Reason = "🚨 金属探知機の警報を聞きつけたゾンビが現れた！" };
+                            CueFx("siren");
                             Log($"{P} 🚨 金属探知機が誤作動！カバンの「{Data.Items[metal.Id].Name}」に反応して警報が鳴った…次のフェーズで確定でゾンビと遭遇する！", LogKind.Danger);
                             Emit(GameFx.Alarm);
                         }
@@ -326,6 +336,7 @@ namespace ZombieSurvival.Core
                         return;
                     }
                 case "booby_trap":
+                    CueFx("slash");
                     Damage(20, $"{P} 🪓 ブービートラップが作動！ 20 ダメージ！");
                     AdvancePhase(); return;
                 case "armory":
@@ -354,7 +365,7 @@ namespace ZombieSurvival.Core
                 {
                     new ChoiceOption { Label = "🚪 開ける", Run = () =>
                     {
-                        if (trap) { Damage(20, "ドアを開けた瞬間トラップが作動！ 20 ダメージ！"); AdvancePhase(); }
+                        if (trap) { CueFx("slash"); Damage(20, "ドアを開けた瞬間トラップが作動！ 20 ダメージ！"); AdvancePhase(); }
                         else
                         {
                             var loot = new[] { "medkit", "canned_food", "handgun", "ammo" }[rng.Next(4)];
