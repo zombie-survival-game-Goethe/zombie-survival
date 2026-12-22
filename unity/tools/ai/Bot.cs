@@ -21,7 +21,7 @@ public class Bot {
     {"bear_trap",4},{"crowbar",4},{"camera",3},{"stethoscope",2},{"car_battery",1} };
   public static double V(string id) => Value.TryGetValue(id, out var v) ? v : 3;
   // その時の状況での価値：食料は残りが少ないほど大事、銃がなければ弾は要らない、など
-  public double Val(GameEngine g, string id) {
+  public virtual double Val(GameEngine g, string id) {
     var S = g.S;
     if (Food.Contains(id)) {
       int food = S.Bag.Count(i => Food.Contains(i.Id));
@@ -38,7 +38,7 @@ public class Bot {
   public static AimZone Aim(Random r) { double x = r.NextDouble(); return x < 0.15 ? AimZone.Crit : x < 0.55 ? AimZone.Head : x < 0.9 ? AimZone.Body : AimZone.Miss; }
 
   // 回復・解毒などを使う（どの場面でも、行動の前に）
-  public void UseItems(GameEngine g) {
+  public virtual void UseItems(GameEngine g) {
     var S = g.S;
     bool hospital = S.StageIndex == 4;
     foreach (var it in S.Bag.ToList()) {
@@ -101,7 +101,7 @@ public class Bot {
   }
 
   // ハプニングの選択肢：文言で判断（数値は調整できる）
-  public int PickChoice(GameEngine g, Random r) {
+  public virtual int PickChoice(GameEngine g, Random r) {
     var S = g.S;
     var ok = Enumerable.Range(0, S.Choice.Count).Where(i => !S.Choice[i].Disabled).ToList();
     Func<string, int> find = key => { foreach (var i in ok) if (S.Choice[i].Label.Contains(key)) return i; return -1; };
@@ -120,7 +120,7 @@ public class Bot {
     return ok[r.Next(ok.Count)];
   }
 
-  void Encounter(GameEngine g, Random r) {
+  protected virtual void Encounter(GameEngine g, Random r) {
     var S = g.S; var e = S.CurrentEnemy; string t = e.Type;
     bool big = t == "horde" || t == "titan";
     bool hasR = g.CanUseWeapon("rocket_launcher"), hasS = g.CanUseWeapon("shotgun"), hasH = g.CanUseWeapon("handgun");
@@ -139,7 +139,7 @@ public class Bot {
     else if (hasR && P[8] < 0.5) g.Fight("rocket_launcher");
     else Escape(g);
   }
-  void Escape(GameEngine g, bool dangerous = false) {
+  protected void Escape(GameEngine g, bool dangerous = false) {
     var S = g.S;
     if (dangerous && S.Has("flare")) g.UseFlare();
     else if (dangerous && S.Has("extinguisher")) g.UseExtinguisher();
@@ -167,7 +167,7 @@ public class Bot {
   // ===== 買い物 =====
   // plan 0：ふだんの買い方 / 1：武器・弾優先 / 2：回復・解毒優先 / 3：何も買わない（お金をためる）
   public List<int> ShopPlans(GameEngine g) => new List<int> { 0, 1, 2, 3 };
-  public void Shop(GameEngine g, int plan) {
+  public virtual void Shop(GameEngine g, int plan) {
     var S = g.S;
     foreach (var junk in S.Bag.Where(i => i.Id == "car_battery" || i.Id == "stethoscope" || i.Id == "camera" || i.Id == "crowbar").ToList()) g.Sell(junk);
     if (plan == 3) return;
@@ -197,7 +197,7 @@ public class Bot {
     if (plan == 1) while (g.BuyAmmo()) { }
   }
 
-  void Boss(GameEngine g, Random r) {
+  protected virtual void Boss(GameEngine g, Random r) {
     var S = g.S; var a = S.Boss.NextAttack;
     bool deadly = (a.Id == "rush" && S.Hp <= 30) || (a.Id == "explode" && S.Infection >= 70) || (a.Id == "scream" && S.Hunger <= 30 && !Food.Any(S.Has));
     if (deadly && S.Has("flare")) { g.BossEvade("flare"); return; }

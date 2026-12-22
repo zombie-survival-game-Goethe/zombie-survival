@@ -5,5 +5,7 @@ class MainC { static void Main(string[] a) {
   if (mode == "base") Console.WriteLine(Run.Eval("baseline(前回)", s => Baseline.Step, n, seed0));
   if (mode == "bot") Console.WriteLine(Run.Eval("bot(default)", s => new Bot().Step, n, seed0));
   if (mode == "plan0") { int k = int.Parse(a[3]), h = int.Parse(a[4]); Console.WriteLine(Run.Eval($"planner(no item plan) K={k} H={h}", s => new Planner(new Bot(), k, h) { PlanItems = false }.Step, n, seed0)); }
+  if (mode == "smart") Console.WriteLine(Run.Eval("smart(知識あり)", s => new SmartBot().Step, n, seed0));
+  if (mode == "splan") { int k = int.Parse(a[3]), h = int.Parse(a[4]); Console.WriteLine(Run.Eval($"知識あり先読み K={k} H={h}", s => new Planner(new SmartBot(), k, h).Step, n, seed0)); }
   if (mode == "plan") { int k = int.Parse(a[3]), h = int.Parse(a[4]); Console.WriteLine(Run.Eval($"planner K={k} H={h}", s => new Planner(new Bot(), k, h).Step, n, seed0)); }
 }}
