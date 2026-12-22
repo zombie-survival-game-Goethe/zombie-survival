@@ -16,6 +16,11 @@ namespace ZombieSurvival.UnityView
         readonly System.Random aimRng = new System.Random();
 
         RectTransform root, titleScreen, gameScreen, resultScreen, actions;
+        // エンディング（クリア時）：文章が1行ずつ浮かび上がる
+        RectTransform endingScreen, endingButtons;
+        readonly System.Collections.Generic.List<Text> endingLines = new System.Collections.Generic.List<Text>();
+        float endingStart = -1;
+        const float EndingFirst = 0.6f, EndingStep = 2.2f, EndingFade = 1f;
         FpsView view;
         BagView bag;
         BagView storage;                          // セーフルームのストレージ
@@ -78,7 +83,7 @@ namespace ZombieSurvival.UnityView
             Engine.Cue += PlayCue;
         }
 
-        void PlayCue(string k)
+        public void PlayCue(string k)
         {
             {
                 lastCueAt = Time.time;
@@ -97,6 +102,10 @@ namespace ZombieSurvival.UnityView
                 }
             }
         }
+        // テスト用（Unity のメニュー「ZombieSurvival > テスト」から呼ぶ）
+        public void DebugShelter() { Aimer = null; walkUntil = -1; afterWalk = null; Engine.DebugJumpToShelter(); AfterAction(); }
+        public void DebugNextCue() { var k = DebugCues[debugCue++ % DebugCues.Length]; PlayCue(k); Toast("演出テスト：" + k); }
+
         static readonly string[] DebugCues = { "explosion", "chem", "chem_masked", "trap", "slash", "siren", "glass", "shutter", "pry", "rustle", "scream", "quake" };
         int debugCue;
 
@@ -275,7 +284,7 @@ namespace ZombieSurvival.UnityView
             bagRoot.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.5f); // 半透明：後ろの景色が透けて見える
 
             // セーフルームのストレージ（右側）。カバンとの間をドラッグで出し入れ
-            storage = BagView.Create(gameScreen, this, 1128, 210, 768, 48 + BagView.Cell * 4 + 14 + 160, true);
+            storage = BagView.Create(gameScreen, this, 1896 - (BagView.Cell * 5 + 32), 210, BagView.Cell * 5 + 32, 48 + BagView.Cell * 4 + 14 + 160, true);
             storage.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.6f);
             storage.Other = bag; bag.Other = storage;
             // セーフルームの切り替え：ショップ／ストレージ
@@ -326,6 +335,70 @@ namespace ZombieSurvival.UnityView
             UIKit.Place(again.GetComponent<RectTransform>(), 560, 760, 380, 72);
             var title = UIKit.Button(resultScreen, "タイトルへ", UIKit.Slate, ShowTitle, 30);
             UIKit.Place(title.GetComponent<RectTransform>(), 980, 760, 380, 72);
+
+            // エンディング画面（真っ黒な画面に、文章が1行ずつ浮かび上がる）
+            endingScreen = UIKit.Fill(UIKit.Rect("Ending", root));
+            var bg = UIKit.Panel(endingScreen, "Black", UIKit.Hex("#020617"), false);
+            UIKit.Fill(bg.rectTransform);
+            bg.gameObject.AddComponent<Button>().onClick.AddListener(SkipEnding);   // クリックで最後まで表示
+            endingButtons = UIKit.Rect("EndingButtons", endingScreen);
+            UIKit.Place(endingButtons, 660, 900, 600, 150);
+            var eb1 = UIKit.Button(endingButtons, "タイトル画面へ戻る", UIKit.Purple, ShowTitle, 28);
+            UIKit.Place(eb1.GetComponent<RectTransform>(), 0, 0, 600, 64);
+            var eb2 = UIKit.Button(endingButtons, "ゲーム画面に戻ってログを見る", UIKit.Slate, () => endingScreen.gameObject.SetActive(false), 22);
+            UIKit.Place(eb2.GetComponent<RectTransform>(), 60, 80, 480, 52);
+            endingScreen.gameObject.SetActive(false);
+        }
+
+        // ブラウザ版と同じエンディングの文章（職業ごとに1行だけ変わる）
+        public void ShowEnding()
+        {
+            var S = Engine.S;
+            foreach (var t in endingLines) Destroy(t.gameObject);
+            endingLines.Clear();
+            data.EndingClassLine.TryGetValue(S.Class.Id, out var classLine);
+            var lines = new System.Collections.Generic.List<(string text, int size, Color color, float height)>
+            {
+                ("極変異体ホルゼインを倒し、救助のヘリで、あなたは燃える街をあとにした。", 34, UIKit.TextMain, 70),
+                ("たどり着いた避難所で、ずっと探していた家族の顔を見つけた。\n名前を呼ぶより先に駆け寄って、ただ抱きしめ合った。", 34, UIKit.TextMain, 116),
+                ("避難所では、生き残った人たちがお互いに協力しながら暮らしている。\n食料を分け合い、けが人を手当てし、交代で夜を見張る。", 34, UIKit.TextMain, 116),
+            };
+            if (!string.IsNullOrEmpty(classLine)) lines.Add((classLine, 34, UIKit.TextMain, 70));
+            lines.Add(("ゾンビのいない朝が、いつかまた来ると信じて。\nあの何でもない毎日に戻れる日を、家族と一緒に祈りながら――", 34, UIKit.TextMain, 116));
+            lines.Add(("THE END", 110, UIKit.Hex("#d8b4fe"), 170));
+            lines.Add(($"生還おめでとう！　職業：{S.Class.Name} ／ 所持金 {S.Gold}G", 24, UIKit.Hex("#94a3b8"), 50));
+            float total = 0; foreach (var l in lines) total += l.height + 22;
+            float y = Mathf.Max(40, (880 - total) / 2);
+            foreach (var l in lines)
+            {
+                var t = UIKit.Label(endingScreen, l.text, l.size, l.color, TextAnchor.MiddleCenter, "EndingLine");
+                UIKit.Place(t.rectTransform, 160, y, 1600, l.height);
+                if (l.text == "THE END") { var o = t.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0.66f, 0.33f, 0.97f, 0.8f); o.effectDistance = new Vector2(4, -4); }
+                t.raycastTarget = false;
+                t.color = new Color(l.color.r, l.color.g, l.color.b, 0);
+                endingLines.Add(t);
+                y += l.height + 22;
+            }
+            endingButtons.SetAsLastSibling();
+            endingButtons.gameObject.SetActive(false);
+            endingStart = Time.time;
+            endingScreen.gameObject.SetActive(true);
+        }
+
+        void SkipEnding() { if (endingStart > 0) endingStart = Time.time - (EndingFirst + endingLines.Count * EndingStep); }
+
+        // 1行ずつ浮かび上がらせる（毎フレーム）
+        void UpdateEnding()
+        {
+            if (endingStart < 0 || !endingScreen.gameObject.activeSelf) return;
+            float t = Time.time - endingStart;
+            for (int i = 0; i < endingLines.Count; i++)
+            {
+                var c = endingLines[i].color;
+                c.a = Mathf.Clamp01((t - EndingFirst - i * EndingStep) / EndingFade);
+                endingLines[i].color = c;
+            }
+            endingButtons.gameObject.SetActive(t >= EndingFirst + endingLines.Count * EndingStep);
         }
 
         // ===== 画面の切り替え =====
@@ -334,6 +407,8 @@ namespace ZombieSurvival.UnityView
             titleScreen.gameObject.SetActive(true);
             gameScreen.gameObject.SetActive(false);
             resultScreen.gameObject.SetActive(false);
+            if (endingScreen != null) endingScreen.gameObject.SetActive(false);
+            endingStart = -1;
             Engine.S.Status = Status.Title;
         }
 
@@ -345,6 +420,7 @@ namespace ZombieSurvival.UnityView
             bag.Deselect();
             titleScreen.gameObject.SetActive(false);
             resultScreen.gameObject.SetActive(false);
+            endingScreen.gameObject.SetActive(false); endingStart = -1;
             gameScreen.gameObject.SetActive(true);
             AfterAction();
         }
@@ -361,6 +437,7 @@ namespace ZombieSurvival.UnityView
             if (KeyEsc()) { Aimer = null; resultAt = -1; ShowTitle(); return; } // Esc でタイトルへ（全画面でもやめられる）
 #if UNITY_EDITOR
             if (KeyF10()) { var k = DebugCues[debugCue++ % DebugCues.Length]; PlayCue(k); Toast("演出テスト：" + k); } // テスト用：演出を順番に
+            if (KeyFn(8)) ShowEnding(); // テスト用：エンディングを表示
             if (KeyF9()) { Aimer = null; walkUntil = -1; afterWalk = null; Engine.DebugJumpToShelter(); AfterAction(); } // テスト用：次のセーフルームへ
 #endif
 
@@ -390,7 +467,8 @@ namespace ZombieSurvival.UnityView
             if (key != actionsKey) { actionsKey = key; BuildActions(); UpdateLog(); }
 
             toastText.enabled = Time.time < toastUntil;
-            if (resultAt > 0 && Time.time >= resultAt) { resultAt = -1; ShowResult(); }
+            if (resultAt > 0 && Time.time >= resultAt) { resultAt = -1; if (S.Status == Status.Clear) ShowEnding(); else ShowResult(); }
+            UpdateEnding();
         }
 
         // 「先へ進む」：前へ歩いてから、次のフェーズの出来事を起こす
@@ -529,6 +607,16 @@ namespace ZombieSurvival.UnityView
             return k != null && k.escapeKey.wasPressedThisFrame;
 #else
             return Input.GetKeyDown(KeyCode.Escape);
+#endif
+        }
+
+        static bool KeyFn(int n)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var k = UnityEngine.InputSystem.Keyboard.current;
+            return k != null && n == 8 && k.f8Key.wasPressedThisFrame;
+#else
+            return n == 8 && Input.GetKeyDown(KeyCode.F8);
 #endif
         }
 

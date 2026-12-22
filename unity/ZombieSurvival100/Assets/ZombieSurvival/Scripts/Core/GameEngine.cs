@@ -428,7 +428,7 @@ namespace ZombieSurvival.Core
         {
             bool st = InStorage(it);
             int w = rotated ? it.H : it.W, h = rotated ? it.W : it.H;
-            if (!CanPlaceIn(st, w, h, x, y, it)) return false;
+            if (!CanPlaceIn(st, w, h, x, y, it)) return MergeInto(it, st, x, y);   // 同じ弾薬の上なら、まとめる
             it.X = x; it.Y = y; it.W = w; it.H = h; return true;
         }
 
@@ -451,6 +451,49 @@ namespace ZombieSurvival.Core
             return false;
         }
 
+        // ===== スタック（弾薬など）をまとめる =====
+        // (x, y) のマスにある同じアイテムを探す（まだ入る余地があるもの）
+        InvItem StackAt(bool storage, InvItem it, int x, int y)
+        {
+            var d = Data.Items[it.Id];
+            if (!d.Stackable) return null;
+            return ListOf(storage).FirstOrDefault(o => o != it && o.Id == it.Id && o.Count < d.MaxCount &&
+                                                      x >= o.X && x < o.X + o.W && y >= o.Y && y < o.Y + o.H);
+        }
+        public bool CanMergeAt(bool storage, InvItem it, int x, int y) => (storage == InStorage(it) || S.Status == Status.Shelter) && StackAt(storage, it, x, y) != null;
+
+        // it を (x, y) にある同じアイテムへ入るだけ移す。全部移ったら it は消える
+        public bool MergeInto(InvItem it, bool storage, int x, int y)
+        {
+            if (storage != InStorage(it) && S.Status != Status.Shelter) return false;
+            var target = StackAt(storage, it, x, y);
+            if (target == null) return false;
+            int move = Math.Min(Data.Items[it.Id].MaxCount - target.Count, it.Count);
+            target.Count += move; it.Count -= move;
+            if (it.Count <= 0) { S.Bag.Remove(it); S.Storage.Remove(it); }
+            return true;
+        }
+
+        // 同じ入れ物の中の弾薬をできるだけまとめる（預けた・取り出した時に自動で）
+        void Consolidate(bool storage)
+        {
+            var list = ListOf(storage);
+            foreach (var id in list.Select(i => i.Id).Distinct().ToList())
+            {
+                var d = Data.Items[id];
+                if (!d.Stackable) continue;
+                var stacks = list.Where(i => i.Id == id).OrderByDescending(i => i.Count).ToList();
+                for (int a = 0; a < stacks.Count; a++)
+                    for (int b = stacks.Count - 1; b > a; b--)
+                    {
+                        if (stacks[a].Count >= d.MaxCount) break;
+                        int move = Math.Min(d.MaxCount - stacks[a].Count, stacks[b].Count);
+                        stacks[a].Count += move; stacks[b].Count -= move;
+                    }
+                list.RemoveAll(i => i.Id == id && i.Count <= 0);
+            }
+        }
+
         public void DiscardItem(InvItem it)
         {
             if (!S.Bag.Remove(it) && !S.Storage.Remove(it)) return;
@@ -466,6 +509,29 @@ namespace ZombieSurvival.Core
             bool from = InStorage(it), to = !from;
             if (!ListOf(from).Contains(it)) return false;
             int w = rotated ? it.H : it.W, h = rotated ? it.W : it.H;
+            string nm = Data.Items[it.Id].Name;
+            if (!auto && !CanPlaceIn(to, w, h, x, y))
+            {
+                // 置いた先が同じ弾薬なら、そこにまとめる
+                if (!MergeInto(it, to, x, y)) return false;
+                Log(to ? $"「{nm}」をストレージの弾薬にまとめた。" : $"「{nm}」をカバンの弾薬にまとめた。", LogKind.Success);
+                return true;
+            }
+            if (auto && Data.Items[it.Id].Stackable)
+            {
+                // 預ける／取り出す：まず向こうにある同じ弾薬へ入るだけ入れる
+                foreach (var st in ListOf(to).Where(o => o.Id == it.Id).ToList())
+                {
+                    int move = Math.Min(Data.Items[it.Id].MaxCount - st.Count, it.Count);
+                    st.Count += move; it.Count -= move;
+                }
+                if (it.Count <= 0)
+                {
+                    ListOf(from).Remove(it);
+                    Log(to ? $"「{nm}」をストレージに預けた。" : $"「{nm}」をストレージから取り出した。", LogKind.Success);
+                    return true;
+                }
+            }
             if (auto)
             {
                 if (!FindSpotIn(to, w, h, out x, out y, out w, out h)) { Log(to ? "ストレージに空きがない！" : "カバンに空きがない！", LogKind.Danger); return false; }
@@ -474,6 +540,7 @@ namespace ZombieSurvival.Core
             ListOf(from).Remove(it);
             it.X = x; it.Y = y; it.W = w; it.H = h;
             ListOf(to).Add(it);
+            Consolidate(to);
             Log(to ? $"「{Data.Items[it.Id].Name}」をストレージに預けた。" : $"「{Data.Items[it.Id].Name}」をストレージから取り出した。", LogKind.Success);
             return true;
         }
@@ -615,7 +682,7 @@ namespace ZombieSurvival.Core
         public bool Sell(InvItem it)
         {
             var p = SellPrice(it);
-            if (S.Status != Status.Shelter || p == null || !S.Bag.Remove(it)) return false;
+            if (S.Status != Status.Shelter || p == null || !(S.Bag.Remove(it) || S.Storage.Remove(it))) return false;   // ストレージの中身も売れる
             S.Gold += p.Value;
             Log($"💱 「{Data.Items[it.Id].Name}」を {p.Value}G で売却した。", LogKind.Success);
             return true;

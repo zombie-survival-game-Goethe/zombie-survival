@@ -74,8 +74,8 @@ namespace ZombieSurvival.UnityView
             UIKit.Clear(grid);
             grid.sizeDelta = new Vector2(Cols * Cell, Rows * Cell);
             int ammo = Items.Where(i => i.Id == "ammo").Sum(i => i.Count);
-            title.text = (IsStorage ? "ストレージ" : "カバン") + $"  {Cols}×{Rows}マス" + (ammo > 0 ? $"   弾薬 {ammo}発" : "") +
-                         (TransferMode ? "   <color=#94a3b8>ドラッグで出し入れ</color>" : "");
+            title.text = (IsStorage ? "ストレージ" : "カバン") + $"  {Cols}×{Rows}" + (ammo > 0 ? $"   弾薬 {ammo}発" : "") +
+                         (TransferMode && !IsStorage ? "   <color=#94a3b8>ドラッグで出し入れ</color>" : "");
 
             // マス
             for (int y = 0; y < Rows; y++)
@@ -141,8 +141,8 @@ namespace ZombieSurvival.UnityView
             if (selected == null)
             {
                 itemName.text = "";
-                itemDesc.text = IsStorage ? "ここに入れた物は、次のセーフルームでも取り出せます。カバンからドラッグして預けよう。"
-                    : "ドラッグで移動。つかんだまま右クリック／R で回転。" + (G.S.Status == Status.Shelter ? "選ぶと売る・捨てるもできます。" : "選ぶと使う・捨てるもできます。");
+                itemDesc.text = IsStorage ? "次のセーフルームでも取り出せます。ここで売ることもできます。"
+                    : "ドラッグで移動。弾薬は弾薬の上に置くとまとまる。つかんだまま右クリック／Rで回転。" + (G.S.Status == Status.Shelter ? "選ぶと売る・捨てるもできます。" : "選ぶと使う・捨てるもできます。");
                 return;
             }
             var d = G.Data.Items[selected.Id];
@@ -154,7 +154,7 @@ namespace ZombieSurvival.UnityView
             if (TransferMode)
                 UIKit.Button(buttons, IsStorage ? "取り出す" : "預ける", UIKit.Blue, () => { if (G.TransferItem(it)) { selected = null; Other?.Refresh(); } else ctl.Toast(IsStorage ? "カバンに空きがない" : "ストレージに空きがない"); Refresh(); ctl.AfterAction(); }, 22);
             if (it.W != it.H) UIKit.Button(buttons, "回転", UIKit.Slate, () => { if (!G.RotateItem(it)) ctl.Toast("回せる空きがありません"); Refresh(); }, 22);
-            if (!IsStorage && G.S.Status == Status.Shelter)
+            if (G.S.Status == Status.Shelter)   // ストレージの中身も売れる
             {
                 var p = G.SellPrice(it);
                 if (p != null) UIKit.Button(buttons, $"売る {p}G", UIKit.Amber, () => { G.Sell(it); selected = null; ctl.AfterAction(); }, 22);
@@ -192,7 +192,8 @@ namespace ZombieSurvival.UnityView
             }
         }
 
-        bool CanDrop(InvItem it, int x, int y, int w, int h) => G.CanPlaceIn(IsStorage, w, h, x, y, it);
+        // 置ける：空いている、または同じ弾薬の上（まとめられる）
+        bool CanDrop(InvItem it, int x, int y, int w, int h) => G.CanPlaceIn(IsStorage, w, h, x, y, it) || G.CanMergeAt(IsStorage, it, x, y);
 
         public void EndDrag(InvItem it, Vector2 screenPos, Camera cam, Vector2Int grab, bool rotated)
         {
@@ -220,6 +221,7 @@ namespace ZombieSurvival.UnityView
         {
             if (selected == null) return;
             if (!G.MoveItem(selected, x, y)) ctl.Toast("そこには置けません");
+            else if (!Items.Contains(selected)) selected = null;   // 弾薬がまとまって消えた
             Refresh();
         }
     }
