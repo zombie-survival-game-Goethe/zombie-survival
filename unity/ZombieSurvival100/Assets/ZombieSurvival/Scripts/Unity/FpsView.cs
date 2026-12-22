@@ -318,7 +318,7 @@ namespace ZombieSurvival.UnityView
             float bob = Mathf.Sin(now * 2.2f) * 3 - walkBob.y * 0.6f;
             // 武器の絵は画面いっぱいの大きさ（手が画面の端から入ってくる絵）で、透明な部分に背景が見える
             // ロケットは大きいので少し右下へ（真ん中の敵が隠れないように）
-            float ox = key == "wp_rocket" ? 60 : 0, oy = key == "wp_rocket" ? 34 : 0;
+            float ox = 0, oy = 0; // どの武器の絵も、右下に持った構図でそろえてある
             if (tex != null) PutVirtual(weapon, tex, new Box(-12 + ox + walkBob.x * 0.8 + kick * 0.4, -10 + oy + bob + kick, Aim.ViewW + 24, Aim.ViewH + 20));
             else
             {

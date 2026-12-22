@@ -104,6 +104,7 @@ namespace ZombieSurvival.UnityView
         }
         // テスト用（Unity のメニュー「ZombieSurvival > テスト」から呼ぶ）
         public void DebugShelter() { Aimer = null; walkUntil = -1; afterWalk = null; Engine.DebugJumpToShelter(); AfterAction(); }
+        public void DebugGive(string id) { if (!Engine.AddItem(id)) Toast("カバンに空きがない"); AfterAction(); }
         public void DebugNextCue() { var k = DebugCues[debugCue++ % DebugCues.Length]; PlayCue(k); Toast("演出テスト：" + k); }
 
         static readonly string[] DebugCues = { "explosion", "chem", "chem_masked", "trap", "slash", "siren", "glass", "shutter", "pry", "rustle", "scream", "quake" };
