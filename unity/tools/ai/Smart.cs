@@ -14,7 +14,7 @@ public class SmartBot : Bot {
   int Stage(GameEngine g) => g.S.StageIndex;
 
   // 今の段階で、何をいくつ持っていたいか
-  public Dictionary<string, int> Needs(GameEngine g) {
+  public virtual Dictionary<string, int> Needs(GameEngine g) {
     var S = g.S; int st = Stage(g); var n = new Dictionary<string, int>();
     bool gun = S.Has("handgun") || S.Has("shotgun");
     // 刑務所のロックダウンは平均16ターン（空腹-80）、ボスの叫びは空腹-30 → 後半ほど食料を多めに
@@ -107,6 +107,7 @@ public class SmartBot : Bot {
     var weight = new Dictionary<string, double> { {"gas_mask", st <= 4 || st == 7 ? 10 : 3}, {"canned_food", 7}, {"dog_food", 5}, {"raw_meat", 4},
       {"antibiotics", st == 4 ? 9 : 5}, {"medkit", 6}, {"bandage", 4}, {"shotgun", 8}, {"handgun", 7}, {"rocket_launcher", st >= 5 ? 9 : 4},
       {"flare", st >= 6 ? 6 : 3}, {"flashlight", 3}, {"running_shoes", 3} };
+    AdjustWeights(g, weight);
     if (plan == 1) { weight["shotgun"] += 4; weight["rocket_launcher"] += 4; }
     if (plan == 2) { weight["medkit"] += 4; weight["antibiotics"] += 4; weight["gas_mask"] += 4; }
     var order = g.ShopStock.Where(id => weight.ContainsKey(id) && Deficit(g, id) > 0).OrderByDescending(id => weight[id] * Deficit(g, id) / Math.Sqrt(g.BuyPrice(id) + 1)).ToList();
@@ -122,6 +123,7 @@ public class SmartBot : Bot {
     if (plan == 1 && gun) while (g.BuyAmmo()) { }
     Stash(g);
   }
+  protected virtual void AdjustWeights(GameEngine g, Dictionary<string, double> w) { }
   // ボス用の予備（2本目以降のロケラン、余った発煙筒）はストレージへ。91より前だけ
   void Stash(GameEngine g) {
     var S = g.S;

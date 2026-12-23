@@ -58,8 +58,8 @@ public class Bot {
     var S = g.S; var list = new List<Action<GameEngine, Random>>();
     switch (S.Status) {
       case Status.Encounter:
-        foreach (var w in new[] { "rocket_launcher", "shotgun", "handgun" })
-          if (g.CanUseWeapon(w)) { var ww = w; list.Add((e, r) => e.Fight(ww, Aim(r))); }
+        foreach (var w in new[] { "rocket_launcher", "shotgun", "handgun", "crowbar", "fist" })
+          if (g.CanUseWeapon(w)) { var ww = w; list.Add((e, r) => e.Fight(ww, e.NeedsAim(ww) ? Aim(r) : AimZone.Body)); }
         if (S.Has("flare")) list.Add((e, r) => e.UseFlare());
         if (S.Has("extinguisher")) list.Add((e, r) => e.UseExtinguisher());
         list.Add((e, r) => e.Flee());
@@ -72,8 +72,8 @@ public class Bot {
         list.Add((e, r) => e.DiscardFoundItem());
         break;
       case Status.Boss:
-        foreach (var w in new[] { "rocket_launcher", "shotgun", "handgun" })
-          if (g.CanBossWeapon(w)) { var ww = w; list.Add((e, r) => e.BossAttack(ww, Aim(r))); }
+        foreach (var w in new[] { "rocket_launcher", "shotgun", "handgun", "crowbar" })
+          if (g.CanBossWeapon(w)) { var ww = w; list.Add((e, r) => e.BossAttack(ww, e.NeedsAim(ww) ? Aim(r) : AimZone.Body)); }
         if (S.Has("flare")) list.Add((e, r) => e.BossEvade("flare"));
         if (S.Has("extinguisher")) list.Add((e, r) => e.BossEvade("extinguisher"));
         if (list.Count == 0) list.Add((e, r) => e.BossAttack("fist", Aim(r)));
