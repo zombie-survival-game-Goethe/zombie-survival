@@ -112,6 +112,7 @@ namespace ZombieSurvival.UnityView
         // 「先へ進む」を押した：dur 秒だけ前へ歩く（ゆっくり歩き出して、止まる）
         public void StartWalk(float dur) { walkStart = Time.time; walkEnd = Time.time + dur; }
         public bool Walking => Time.time < walkEnd;
+        public RectTransform BgRect => bg.rectTransform;   // セーフルームの押せる場所は背景の絵に重ねる
         public void Jolt(float pow, float dur = 0.35f) { joltAt = Time.time; joltPow = pow; joltDur = dur; }
         public void ResetRun() { walkEnd = -9; deathAt = -1; lastEnemy = null; lastBoss = false; foreach (var d in dyingImgs) d.enabled = false; }
 
@@ -238,7 +239,7 @@ namespace ZombieSurvival.UnityView
 
             // 画面の上の文字
             topText.text = ""; // 敵の情報は GameController の HUD に出す
-            centerText.text = S.Status == Status.Shelter ? "SAFE ROOM" : S.Status == Status.Clear ? "ESCAPED!" : "";
+            centerText.text = S.Status == Status.Clear ? "ESCAPED!" : "";   // セーフルームは部屋の絵そのものを見せる
         }
 
         public string TopLine()
@@ -309,7 +310,7 @@ namespace ZombieSurvival.UnityView
             var S = G.S;
             bool show = (S.Status == Status.Encounter || S.Status == Status.Boss || S.Status == Status.Explore) && deathAt < 0; // 歩いている間も武器を構える
             if (!show) { weapon.enabled = false; return; }
-            string w = ctl.Aimer?.Weapon ?? new[] { "rocket_launcher", "shotgun", "handgun" }.FirstOrDefaultOwned(S);
+            string w = ctl.Aimer?.Weapon ?? ctl.Equipped;   // 右下で選んで持っている武器
             string key = w == "handgun" ? "wp_handgun" : w == "shotgun" ? "wp_shotgun" : w == "rocket_launcher" ? "wp_rocket" : "wp_fists";
             var tex = UIKit.Tex("Weapons/" + key);
             // 撃った反動：一瞬下がって戻る（ロケットは大きく）
