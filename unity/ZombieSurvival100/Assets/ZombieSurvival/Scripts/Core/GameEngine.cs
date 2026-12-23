@@ -180,8 +180,7 @@ namespace ZombieSurvival.Core
             }
             var def = Data.Zombies[type];
             S.CurrentEnemy = new Enemy { Def = def, Hp = def.Hp };
-            string hint = def.ImmuneTo.Count > 0 ? "(銃が効かない！ロケットランチャー以外では倒せない)"
-                : def.Hp > 1 ? $"(頑丈：ハンドガン{def.Hp}発 / ショットガン{(int)Math.Ceiling(def.Hp / (double)Data.Weapons["shotgun"].Power)}発)" : "";
+            string hint = def.ImmuneTo.Count > 0 ? "(銃が効かない！ロケットランチャー以外では倒せない)" : KillHint(def);
             Log($"{(reason != null ? reason + " " : $"【フェーズ {S.Phase}】 ")}{def.Name}と遭遇！ {hint}", LogKind.Danger);
             if (TrapArmed) Log("🪤 設置したトラバサミがある！今なら確実に逃げられる。", LogKind.Success);
             Emit(GameFx.Alarm);
@@ -189,15 +188,40 @@ namespace ZombieSurvival.Core
 
         public bool CanUseWeapon(string weaponId)
         {
-            if (!Data.Weapons.TryGetValue(weaponId, out var w) || !S.Has(weaponId)) return false;
+            if (!Data.Weapons.TryGetValue(weaponId, out var w) || !(w.Innate || S.Has(weaponId))) return false;
             if (w.UsesAmmo && S.AmmoCount <= 0) return false;
             if (S.Status == Status.Encounter && S.CurrentEnemy.Def.ImmuneTo.Contains(weaponId)) return false;
             return true;
         }
-        public bool NeedsAim(string weaponId) => weaponId != "rocket_launcher"; // ロケランは爆発するので狙わなくてよい
+        public bool NeedsAim(string weaponId) => weaponId != "rocket_launcher" && !(Data.Weapons.TryGetValue(weaponId, out var w) && w.Melee); // ロケランは爆発、バール・素手は殴るので狙わない
 
         static string ZoneKey(AimZone z) => z == AimZone.Crit ? "crit" : z == AimZone.Head ? "head" : z == AimZone.Miss ? "miss" : "body";
         static string ZonePrefix(AimZone z) => z == AimZone.Crit ? "🎯 ど真ん中ヘッドショット！ " : z == AimZone.Head ? "🎯 ヘッドショット！ " : "";
+
+        // ===== 倒すのに必要な発数 =====
+        // 敵の体力は24。頭／体に当てると「24 ÷ 必要な発数」ずつ減る（24 は 1,2,3,4,8 で割り切れる）
+        public int[] KillsFor(ZombieDef d, string weaponId) => d.Kills.TryGetValue(weaponId, out var k) ? k : new[] { 1, 1 };
+        public int HitDamage(ZombieDef d, string weaponId, AimZone zone)
+        {
+            if (zone == AimZone.Miss) return 0;
+            if (weaponId == "rocket_launcher") return 999;
+            var k = KillsFor(d, weaponId);
+            int head = d.Hp / Math.Max(1, k[0]), body = d.Hp / Math.Max(1, k[1]);
+            return zone == AimZone.Crit ? head * 2 : zone == AimZone.Head ? head : body;   // ど真ん中は頭2発分
+        }
+        public int ShotsLeft(string weaponId, AimZone zone = AimZone.Body)
+        {
+            var e = S.CurrentEnemy; if (e == null || weaponId == null) return 0;
+            int dmg = HitDamage(e.Def, weaponId, zone);
+            return dmg <= 0 ? 0 : (e.Hp + dmg - 1) / dmg;
+        }
+        string KillHint(ZombieDef d)
+        {
+            var h = KillsFor(d, "handgun"); var s = KillsFor(d, "shotgun");
+            if (h[0] == 1 && h[1] == 1 && s[0] == 1 && s[1] == 1) return "";
+            return $"(ハンドガン {KillText(h)} / ショットガン {KillText(s)} / ロケラン 1発 / バール {KillsFor(d, "crowbar")[1]}回 / 素手 {KillsFor(d, "fist")[1]}回)";
+        }
+        static string KillText(int[] k) => k[0] == k[1] ? $"{k[0]}発" : $"頭{k[0]}発・体{k[1]}発";
 
         void EnemyCounterAttack(Enemy e)
         {
@@ -210,17 +234,11 @@ namespace ZombieSurvival.Core
         {
             if (S.Status != Status.Encounter) return;
             var e = S.CurrentEnemy;
-            if (weaponId == "fist")
-            {
-                EnemyCounterAttack(e);
-                Log($"使える武器がない！素手では歯が立たず、{e.Def.Name}の攻撃で {e.Def.Dmg} ダメージ！ まだ目の前にいる…！", LogKind.Danger);
-                CheckGameOver(); return;
-            }
             if (!CanUseWeapon(weaponId)) return;
             var w = Data.Weapons[weaponId];
             if (w.UsesAmmo) ConsumeAmmo();
             if (w.SingleUse) RemoveOne(weaponId);
-            Emit(GameFx.Shoot);
+            if (!w.Melee) Emit(GameFx.Shoot);
 
             if (zone == AimZone.Miss)
             {
@@ -228,11 +246,11 @@ namespace ZombieSurvival.Core
                 Log($"外れた！{e.Def.Name}の反撃で {e.Def.Dmg} ダメージ！", LogKind.Danger);
                 CheckGameOver(); return;
             }
-            e.Hp -= (int)Math.Round(w.Power * Data.AimMult[ZoneKey(zone)]);
+            e.Hp -= HitDamage(e.Def, weaponId, zone);
             if (e.Hp <= 0)
             {
                 S.Gold += e.Def.Reward;
-                Log($"{ZonePrefix(zone)}{w.Name}で撃破！{e.Def.Name}を倒した！ 💰+{e.Def.Reward}G" + (w.SingleUse ? $" ({w.Name}は使い切った)" : ""), LogKind.Success);
+                Log($"{ZonePrefix(zone)}{w.Name}で{(w.Melee ? "殴り倒した" : "撃破")}！{e.Def.Name}を倒した！ 💰+{e.Def.Reward}G" + (w.SingleUse ? $" ({w.Name}は使い切った)" : ""), LogKind.Success);
                 Emit(GameFx.EnemyKilled);
                 if (e.Def.DeathGas > 0)
                 {
@@ -246,7 +264,8 @@ namespace ZombieSurvival.Core
             {
                 Emit(GameFx.EnemyHit);
                 EnemyCounterAttack(e);
-                Log($"{ZonePrefix(zone)}命中！だが{e.Def.Name}はまだ倒れない (残りハンドガン{e.Hp}発分)。反撃を受け {e.Def.Dmg} ダメージ！", LogKind.Danger);
+                string left = w.Melee ? $"{w.Name}であと{ShotsLeft(weaponId)}回" : $"{w.Name}であと体{ShotsLeft(weaponId)}発・頭{ShotsLeft(weaponId, AimZone.Head)}発";
+                Log($"{ZonePrefix(zone)}{(w.Melee ? "殴った" : "命中")}！だが{e.Def.Name}はまだ倒れない（{left}）。反撃を受け {e.Def.Dmg} ダメージ！", LogKind.Danger);
             }
             CheckGameOver();
         }
@@ -700,19 +719,17 @@ namespace ZombieSurvival.Core
         BossAttackDef RollBossAttack() => Data.Boss.Attacks[rng.Next(Data.Boss.Attacks.Count)];
         void AnnounceBossAttack() => Log($"ホルゼインが「{S.Boss.NextAttack.Name}」の構えを見せた！({S.Boss.NextAttack.Desc})", LogKind.Warning);
 
-        public bool CanBossWeapon(string id) => Data.Weapons.TryGetValue(id, out var w) && S.Has(id) && (!w.UsesAmmo || S.AmmoCount > 0);
+        public bool CanBossWeapon(string id) => Data.Weapons.TryGetValue(id, out var w) && (w.Innate || S.Has(id)) && (!w.UsesAmmo || S.AmmoCount > 0);
 
         public void BossAttack(string weaponId, AimZone zone = AimZone.Body)
         {
             if (S.Status != Status.Boss) return;
-            if (weaponId == "fist") Log("使える武器も回避手段もない…ホルゼインの攻撃を受けるしかない！", LogKind.Danger);
-            else
             {
                 if (!CanBossWeapon(weaponId)) return;
                 var w = Data.Weapons[weaponId];
                 if (w.UsesAmmo) ConsumeAmmo();
                 if (w.SingleUse) RemoveOne(weaponId);
-                Emit(GameFx.Shoot);
+                if (!w.Melee) Emit(GameFx.Shoot);
                 int dmg = (int)Math.Ceiling(Data.Boss.WeaponDamage[weaponId] * Data.BossAimMult[ZoneKey(zone)]);
                 S.Boss.Hp -= dmg;
                 if (S.Boss.Hp <= 0)

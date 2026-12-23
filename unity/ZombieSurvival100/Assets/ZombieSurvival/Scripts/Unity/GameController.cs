@@ -29,7 +29,7 @@ namespace ZombieSurvival.UnityView
         SafeRoomView safeRoom;
         RectTransform mapPanel;
         // 右下で選ぶ「持っている武器」
-        static readonly string[] WeaponOrder = { "handgun", "shotgun", "rocket_launcher" };
+        static readonly string[] WeaponOrder = { "crowbar", "handgun", "shotgun", "rocket_launcher" };
         string equipped;
         Button weaponPrev, weaponNext;
         float walkUntil = -1; Action afterWalk;   // 「先へ進む」を押してから歩いている間
@@ -663,7 +663,7 @@ namespace ZombieSurvival.UnityView
             int owned = WeaponOrder.Count(S.Has);
             weaponPrev.interactable = weaponNext.interactable = Aimer == null;
             weaponPrev.gameObject.SetActive(owned >= 2); weaponNext.gameObject.SetActive(owned >= 2);   // 2つ以上持っている時だけ矢印を出す
-            string ik = w == "handgun" ? "icon_handgun" : w == "shotgun" ? "icon_shotgun" : w == "rocket_launcher" ? "icon_rocket" : "icon_fist";
+            string ik = w == "handgun" ? "icon_handgun" : w == "shotgun" ? "icon_shotgun" : w == "rocket_launcher" ? "icon_rocket" : w == "crowbar" ? "icon_crowbar" : "icon_fist";
             var wt = UIKit.Tex("UI/" + ik) ?? (w != null ? UIKit.Tex("Items/" + w) : null);
             weaponIcon.texture = wt; weaponIcon.enabled = wt != null;
             if (wt != null)
@@ -671,7 +671,7 @@ namespace ZombieSurvival.UnityView
                 float s = Mathf.Min(112f / wt.width, 72f / wt.height);
                 weaponIcon.rectTransform.sizeDelta = new Vector2(wt.width * s, wt.height * s);
             }
-            ammoText.text = w == null ? "素手" : w == "rocket_launcher" ? $"×{S.Bag.Count(i => i.Id == w)}" : $"{S.AmmoCount}<size=26> 発</size>";
+            ammoText.text = w == null ? "素手" : w == "crowbar" ? "<size=30>近接</size>" : w == "rocket_launcher" ? $"×{S.Bag.Count(i => i.Id == w)}" : $"{S.AmmoCount}<size=26> 発</size>";
 
             // 血しぶき：いつもうっすら、体力が減るほど濃く
             if (blood.texture != null) blood.color = new Color(1, 1, 1, Mathf.Lerp(0.25f, 1f, 1 - S.Hp / (float)S.MaxHp));
@@ -828,9 +828,10 @@ namespace ZombieSurvival.UnityView
                     {
                         // 右下で持っている武器で戦う（持ち替えは右下の矢印／Q・E）
                         var w = Equipped;
-                        if (w == null) Add("素手で殴る", UIKit.Hex("#7f1d1d"), () => Engine.Fight("fist"));
+                        if (w == null) Add("素手で殴る" + (Engine.CanUseWeapon("fist") ? $"（あと{Engine.ShotsLeft("fist")}回）" : "：効かない"), UIKit.Hex("#7f1d1d"), () => Engine.Fight("fist"), Engine.CanUseWeapon("fist"));
+                        else if (Engine.CanUseWeapon(w) && data.Weapons[w].Melee) Add($"{data.Weapons[w].Name}で殴る（あと{Engine.ShotsLeft(w)}回）", UIKit.Red, () => ChooseWeapon(w, false));
                         else if (Engine.CanUseWeapon(w)) Add($"{data.Weapons[w].Name}で戦う" + (data.Weapons[w].UsesAmmo ? $"（弾{S.AmmoCount}）" : ""), UIKit.Red, () => ChooseWeapon(w, false));
-                        else { Add($"{data.Weapons[w].Name}：弾がない", UIKit.Red, () => { }, false); if (!WeaponOrder.Any(Engine.CanUseWeapon)) Add("素手で殴る", UIKit.Hex("#7f1d1d"), () => Engine.Fight("fist")); }
+                        else { Add($"{data.Weapons[w].Name}：" + (S.CurrentEnemy.Def.ImmuneTo.Contains(w) ? "効かない" : "弾がない"), UIKit.Red, () => { }, false); if (!WeaponOrder.Any(Engine.CanUseWeapon) && Engine.CanUseWeapon("fist")) Add($"素手で殴る（あと{Engine.ShotsLeft("fist")}回）", UIKit.Hex("#7f1d1d"), () => Engine.Fight("fist")); }
                         if (S.Has("flare")) Add("発煙筒で逃げる(100%)", UIKit.Amber, Engine.UseFlare);
                         if (S.Has("extinguisher")) Add("消火器で逃げる(100%)", UIKit.Amber, Engine.UseExtinguisher);
                         Add($"逃げる({Mathf.RoundToInt((float)Engine.FleeChance * 100)}%)", UIKit.Slate, Engine.Flee);
@@ -865,7 +866,7 @@ namespace ZombieSurvival.UnityView
                         if (w != null) Add($"{data.Weapons[w].Name}で攻撃（{data.Boss.WeaponDamage[w]}ダメージ）" + (Engine.CanBossWeapon(w) ? "" : "：弾がない"), UIKit.Red, () => ChooseWeapon(w, true), Engine.CanBossWeapon(w));
                         if (S.Has("flare")) Add("発煙筒で回避", UIKit.Amber, () => Engine.BossEvade("flare"));
                         if (S.Has("extinguisher")) Add("消火器で回避", UIKit.Amber, () => Engine.BossEvade("extinguisher"));
-                        if (!any && !S.Has("flare") && !S.Has("extinguisher")) Add("攻撃を受ける…", UIKit.Hex("#7f1d1d"), () => Engine.BossAttack("fist"));
+                        if (!any && !S.Has("flare") && !S.Has("extinguisher")) Add($"素手で殴る（{data.Boss.WeaponDamage["fist"]}ダメージ）", UIKit.Hex("#7f1d1d"), () => Engine.BossAttack("fist"));
                         break;
                     }
             }

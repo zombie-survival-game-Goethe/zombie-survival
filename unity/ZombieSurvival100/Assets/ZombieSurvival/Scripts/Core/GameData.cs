@@ -7,8 +7,10 @@ namespace ZombieSurvival.Core
 {
     public class ClassDef { public string Id, Name, Desc; public int Cols, Rows; public List<string> Items = new List<string>(); }
     public class StageDef { public int Index; public string Name, Desc; public double Encounter, Item, Happening, Event, FoodRate, InfectPerTurn; }
-    public class ZombieDef { public string Id, Name; public int Dmg, Hp, Reward, InfPenalty, DeathGas; public double EvaPenalty; public List<string> ImmuneTo = new List<string>(); public bool EventOnly, Big; }
-    public class WeaponDef { public string Id, Name; public int Power; public bool UsesAmmo, SingleUse; }
+    public class ZombieDef { public string Id, Name; public int Dmg, Hp, Reward, InfPenalty, DeathGas; public double EvaPenalty; public List<string> ImmuneTo = new List<string>(); public bool EventOnly, Big;
+        // 倒すのに必要な発数：武器 → [頭, 体]（書いていない武器は1発。体力は24を発数で割った分ずつ減る）
+        public Dictionary<string, int[]> Kills = new Dictionary<string, int[]>(); }
+    public class WeaponDef { public string Id, Name; public int Power; public bool UsesAmmo, SingleUse, Melee, Innate; }   // Melee=殴る（狙わない）、Innate=持っていなくても使える（素手）
     public class ItemDef { public string Id, Name, Type, Desc; public int W, H, Count, MaxCount, Uses; public bool Metal, Stackable, NoRandomDrop, EventOnly; public double Weight = 1; }
     public class BossAttackDef { public string Id, Name, Desc; }
     public class BossDef { public string Name; public int Hp; public Dictionary<string, int> WeaponDamage = new Dictionary<string, int>(); public List<BossAttackDef> Attacks = new List<BossAttackDef>(); }
@@ -48,9 +50,14 @@ namespace ZombieSurvival.Core
             foreach (Dictionary<string, object> s in root.Arr("stages"))
                 g.Stages.Add(new StageDef { Index = (int)s.Num("index"), Name = s.Str("name"), Desc = s.Str("desc"), Encounter = s.Num("encounter"), Item = s.Num("item"), Happening = s.Num("happening"), Event = s.Num("event"), FoodRate = s.Num("foodRate"), InfectPerTurn = s.Num("infectPerTurn") });
             foreach (Dictionary<string, object> z in root.Arr("zombies"))
+            {
                 g.Zombies[z.Str("id")] = new ZombieDef { Id = z.Str("id"), Name = z.Str("name"), Dmg = (int)z.Num("dmg"), Hp = (int)z.Num("hp", 1), Reward = (int)z.Num("reward", 3), InfPenalty = (int)z.Num("infPenalty"), DeathGas = (int)z.Num("deathGas"), EvaPenalty = z.Num("evaPenalty"), ImmuneTo = z.Arr("immuneTo").Cast<string>().ToList(), EventOnly = z.Bool("eventOnly"), Big = z.Bool("big") };
+                var zd = g.Zombies[z.Str("id")];
+                if (z.TryGetValue("kills", out var ko) && ko is Dictionary<string, object> kd)
+                    foreach (var kv in kd) zd.Kills[kv.Key] = ((List<object>)kv.Value).Select(v => (int)(double)v).ToArray();
+            }
             foreach (Dictionary<string, object> w in root.Arr("weapons"))
-                g.Weapons[w.Str("id")] = new WeaponDef { Id = w.Str("id"), Name = w.Str("name"), Power = (int)w.Num("power"), UsesAmmo = w.Bool("usesAmmo"), SingleUse = w.Bool("singleUse") };
+                g.Weapons[w.Str("id")] = new WeaponDef { Id = w.Str("id"), Name = w.Str("name"), Power = (int)w.Num("power"), UsesAmmo = w.Bool("usesAmmo"), SingleUse = w.Bool("singleUse"), Melee = w.Bool("melee"), Innate = w.Bool("innate") };
             foreach (Dictionary<string, object> it in root.Arr("items"))
             {
                 var d = new ItemDef { Id = it.Str("id"), Name = it.Str("name"), Type = it.Str("type"), Desc = it.Str("desc"), W = (int)it.Num("w", 1), H = (int)it.Num("h", 1), Count = (int)it.Num("count", 1), MaxCount = (int)it.Num("maxCount", 1), Uses = (int)it.Num("uses"), Metal = it.Bool("metal"), Stackable = it.Bool("stackable"), NoRandomDrop = it.Bool("noRandomDrop"), EventOnly = it.Bool("eventOnly"), Weight = it.Num("weight", 1) };

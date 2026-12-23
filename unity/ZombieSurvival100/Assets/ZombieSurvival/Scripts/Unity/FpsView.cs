@@ -246,7 +246,12 @@ namespace ZombieSurvival.UnityView
         {
             var S = G.S;
             if (S.Status == Status.Encounter && S.CurrentEnemy != null)
-                return $"{S.CurrentEnemy.Def.Name}" + (S.CurrentEnemy.Def.Hp > 1 && S.CurrentEnemy.Hp > 0 ? $"  あと{S.CurrentEnemy.Hp}発" : "") + $"\n<size=22>逃走成功率 {Mathf.RoundToInt((float)G.FleeChance * 100)}%</size>";
+                {
+                    var wpn = ctl.Aimer?.Weapon ?? ctl.Equipped;   // 今持っている武器で、あと何発か
+                    int body = wpn != null && G.CanUseWeapon(wpn) ? G.ShotsLeft(wpn) : 0, head = wpn != null && G.CanUseWeapon(wpn) ? G.ShotsLeft(wpn, AimZone.Head) : 0;
+                    string left = body > 1 ? (head < body ? $"  あと 頭{head}発／体{body}発" : $"  あと{body}発") : "";
+                    return $"{S.CurrentEnemy.Def.Name}" + left + $"\n<size=22>逃走成功率 {Mathf.RoundToInt((float)G.FleeChance * 100)}%</size>";
+                }
             if (S.Status == Status.Boss && S.Boss != null)
                 return $"{G.Data.Boss.Name}  HP {S.Boss.Hp}/{S.Boss.MaxHp}\n<size=22>次の攻撃：{S.Boss.NextAttack.Name}（{S.Boss.NextAttack.Desc}）</size>";
             return "";
@@ -311,7 +316,7 @@ namespace ZombieSurvival.UnityView
             bool show = (S.Status == Status.Encounter || S.Status == Status.Boss || S.Status == Status.Explore) && deathAt < 0; // 歩いている間も武器を構える
             if (!show) { weapon.enabled = false; return; }
             string w = ctl.Aimer?.Weapon ?? ctl.Equipped;   // 右下で選んで持っている武器
-            string key = w == "handgun" ? "wp_handgun" : w == "shotgun" ? "wp_shotgun" : w == "rocket_launcher" ? "wp_rocket" : "wp_fists";
+            string key = w == "handgun" ? "wp_handgun" : w == "shotgun" ? "wp_shotgun" : w == "rocket_launcher" ? "wp_rocket" : w == "crowbar" ? "wp_crowbar" : "wp_fists";
             var tex = UIKit.Tex("Weapons/" + key);
             // 撃った反動：一瞬下がって戻る（ロケットは大きく）
             float kt = now - flashAt, kickPow = w == "rocket_launcher" ? 26 : w == "shotgun" ? 18 : 10;
