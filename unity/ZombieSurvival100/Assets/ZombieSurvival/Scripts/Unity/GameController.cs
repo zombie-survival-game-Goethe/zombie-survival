@@ -40,6 +40,8 @@ namespace ZombieSurvival.UnityView
         string itemKey;
         Sfx sfx;
         Text phaseText, goldText, statText, logText, toastText, resultTitle, resultBody;
+        GameObject logRoot, weaponRoot;   // セーフルームの部屋では隠す（物をクリックしやすく）
+        Button useNowBtn;
         RectTransform hpFill, hungerFill, infFill;
         Text hpText, hungerText, infText;
         float toastUntil, resultAt = -1;
@@ -259,6 +261,7 @@ namespace ZombieSurvival.UnityView
 
             // 右下：武器と弾
             var wp = HudPanel(gameScreen, "Weapon", 1556, 960, 340, 92);
+            weaponRoot = wp.gameObject;
             weaponIcon = UIKit.Picture(wp.transform, null, "WeaponIcon");
             UIKit.Place(weaponIcon.rectTransform, 54, 10, 112, 72);
             ammoText = UIKit.Shadow(UIKit.Label(wp.transform, "", 44, Color.white, TextAnchor.MiddleRight));
@@ -280,6 +283,7 @@ namespace ZombieSurvival.UnityView
             // 左下：ログ（半透明）
             var logPanel = UIKit.Panel(gameScreen, "Log", new Color(0, 0, 0, 0.45f), false);
             UIKit.Place(logPanel.rectTransform, 24, 812, 500, 244);
+            logRoot = logPanel.gameObject;
             logText = UIKit.Label(logPanel.transform, "", 18, UIKit.TextMain, TextAnchor.LowerLeft);
             UIKit.Fill(logText.rectTransform, 10);
 
@@ -300,10 +304,10 @@ namespace ZombieSurvival.UnityView
             // セーフルーム：部屋の物をクリック（位置は背景の絵の中の割合）
             safeRoom = SafeRoomView.Create(view.BgRect, gameScreen);
             safeRoom.transform.SetSiblingIndex(view.transform.GetSiblingIndex() + 1);   // 背景のすぐ上（HUDやボタンより下）
-            safeRoom.Add("自動販売機（ショップ）", 0.064f, 0.29f, 0.277f, 0.89f, () => { shelterMode = 1; AfterAction(); });
-            safeRoom.Add("出発する", 0.413f, 0.306f, 0.589f, 0.71f, () => WalkThen(Engine.LeaveShelter));
-            safeRoom.Add("地図", 0.773f, 0.198f, 0.946f, 0.547f, () => { shelterMode = 3; AfterAction(); });
-            safeRoom.Add("ストレージ", 0.68f, 0.56f, 0.92f, 0.905f, () => { shelterMode = 2; AfterAction(); });
+            safeRoom.Add("自動販売機（ショップ）", 0.064f, 0.29f, 0.277f, 0.89f, () => { shelterMode = 1; AfterAction(); }, "vending");
+            safeRoom.Add("出発する", 0.413f, 0.306f, 0.589f, 0.71f, () => WalkThen(Engine.LeaveShelter), "door");
+            safeRoom.Add("地図", 0.773f, 0.198f, 0.946f, 0.547f, () => { shelterMode = 3; AfterAction(); }, "map");
+            safeRoom.Add("ストレージ", 0.68f, 0.56f, 0.92f, 0.905f, () => { shelterMode = 2; AfterAction(); }, "crates");
             mapPanel = UIKit.Place(UIKit.Rect("Map", gameScreen), 260, 150, 1400, 700);
             mapPanel.gameObject.SetActive(false);
 
@@ -326,6 +330,13 @@ namespace ZombieSurvival.UnityView
             UIKit.Place(takeBtn.GetComponent<RectTransform>(), 50, 432, 250, 58);
             dropBtn = UIKit.Button(itemBox, "捨てる", UIKit.Slate, () => { Engine.DiscardFoundItem(); AfterAction(); }, 28);
             UIKit.Place(dropBtn.GetComponent<RectTransform>(), 320, 432, 250, 58);
+            // 食料・回復は、カバンに入れずにその場で使える
+            useNowBtn = UIKit.Button(itemBox, "すぐに使う", UIKit.Blue, () =>
+            {
+                if (Engine.IsDeadlyToUseFound) { Toast("今これを食べると倒れてしまう！"); return; }
+                Engine.UseFoundItem(); AfterAction();
+            }, 28);
+            UIKit.Place(useNowBtn.GetComponent<RectTransform>(), 227, 432, 166, 58);
             skipAllBtn = UIKit.Button(itemBox, "", new Color(0.2f, 0.2f, 0.25f, 1), () => { Engine.SkipFoundItems(); AfterAction(); }, 18);
             UIKit.Place(skipAllBtn.GetComponent<RectTransform>(), 200, 506, 220, 36);
 
@@ -587,17 +598,32 @@ namespace ZombieSurvival.UnityView
                 if (isNext) { var o = dot.gameObject.AddComponent<Outline>(); o.effectColor = UIKit.Hex("#fde047"); o.effectDistance = new Vector2(4, -4); }
                 var name = UIKit.Label(mapPanel, $"{i + 1}. {data.Stages[i].Name}" + (done ? "（済）" : ""), isNext ? 28 : 22, done ? UIKit.Hex("#6b7280") : UIKit.Hex("#3b2f1e"), TextAnchor.UpperCenter);
                 UIKit.Place(name.rectTransform, pos[i].x - 130, pos[i].y + 30, 260, 40);
+                // カーソルを合わせると、そのエリアの遭遇率などを下に出す
+                var hit = UIKit.Panel(mapPanel, "Hover" + i, new Color(1, 1, 1, 0.001f), false);
+                hit.raycastTarget = true;
+                UIKit.Place(hit.rectTransform, pos[i].x - 125, pos[i].y - 40, 250, 110);
+                int si = i;
+                var hv = hit.gameObject.AddComponent<HoverHook>();
+                hv.Enter = () => { mapInfo.text = StageInfo(si, next); hit.color = new Color(0.72f, 0.11f, 0.11f, 0.12f); };
+                hv.Exit = () => { mapInfo.text = StageInfo(next, next); hit.color = new Color(1, 1, 1, 0.001f); };
             }
             // 今いる場所（セーフルーム）と、次のエリアの説明
             var here = UIKit.Label(mapPanel, "★ いまここ（セーフルーム）", 24, UIKit.Hex("#b91c1c"), TextAnchor.MiddleCenter);
             var hp = next > 0 ? (pos[next - 1] + pos[next]) / 2 : pos[0] + new Vector2(-60, 0);
             UIKit.Place(here.rectTransform, hp.x - 160, hp.y - 70, 320, 36);
-            var st = data.Stages[next];
-            var info = UIKit.Label(mapPanel,
-                $"次のエリア：<color=#b91c1c><b>{st.Name}</b></color>（フェーズ {next * 10 + 1}〜{Math.Min(100, next * 10 + 10)}）\n" +
-                $"遭遇率 {Mathf.RoundToInt((float)st.Encounter * 100)}%　アイテム {Mathf.RoundToInt((float)st.Item * 100)}%" + (st.InfectPerTurn > 0 ? $"　汚染 毎フェーズ+{st.InfectPerTurn}" : "") + "\n" +
-                StageHint[next], 28, UIKit.Hex("#3b2f1e"), TextAnchor.UpperLeft);
-            UIKit.Place(info.rectTransform, 80, 470, 1240, 200);
+            mapInfo = UIKit.Label(mapPanel, StageInfo(next, next), 28, UIKit.Hex("#3b2f1e"), TextAnchor.UpperLeft);
+            UIKit.Place(mapInfo.rectTransform, 80, 470, 1240, 200);
+            var tip = UIKit.Label(mapPanel, "エリアにカーソルを合わせると詳しく見られます", 20, UIKit.Hex("#7c6a4a"), TextAnchor.MiddleRight);
+            UIKit.Place(tip.rectTransform, 700, 650, 640, 30);
+        }
+        Text mapInfo;
+        string StageInfo(int i, int next)
+        {
+            var st = data.Stages[i];
+            string head = i == next ? "次のエリア" : i < next ? "通ってきたエリア" : "この先のエリア";
+            return $"{head}：<color=#b91c1c><b>{st.Name}</b></color>（フェーズ {i * 10 + 1}〜{Math.Min(100, i * 10 + 10)}）\n" +
+                   $"遭遇率 {Mathf.RoundToInt((float)st.Encounter * 100)}%　アイテム {Mathf.RoundToInt((float)st.Item * 100)}%" + (st.InfectPerTurn > 0 ? $"　汚染 毎フェーズ+{st.InfectPerTurn}" : "") + "\n" +
+                   StageHint[i];
         }
 
         // 「先へ進む」：前へ歩いてから、次のフェーズの出来事を起こす
@@ -686,6 +712,9 @@ namespace ZombieSurvival.UnityView
             if (S.Status != Status.Shelter) shelterMode = 0;   // セーフルームを出たら部屋に戻しておく
             bool inStorage = S.Status == Status.Shelter && shelterMode == 2;
             safeRoom.Show(S.Status == Status.Shelter && shelterMode == 0 && walkUntil < 0);
+            bool inRoom = S.Status == Status.Shelter && walkUntil < 0;
+            if (logRoot.activeSelf == inRoom) logRoot.SetActive(!inRoom);
+            if (weaponRoot.activeSelf == inRoom) weaponRoot.SetActive(!inRoom);
             if (mapPanel.gameObject.activeSelf != (S.Status == Status.Shelter && shelterMode == 3)) { mapPanel.gameObject.SetActive(S.Status == Status.Shelter && shelterMode == 3); if (shelterMode == 3) BuildMap(); }
             storage.gameObject.SetActive(inStorage);
             bag.TransferMode = inStorage; storage.TransferMode = inStorage;
@@ -732,6 +761,11 @@ namespace ZombieSurvival.UnityView
             if (tex != null) { float k = Mathf.Min(260f / tex.width, 150f / tex.height); itemIcon.rectTransform.sizeDelta = new Vector2(tex.width * k, tex.height * k); }
             skipAllBtn.gameObject.SetActive(S.FoundItems.Count > 1);
             skipAllBtn.GetComponentInChildren<Text>().text = $"残り{S.FoundItems.Count}個を全部捨てる";
+            // 「すぐに使う」がある時は3つ並べる
+            bool useNow = Engine.CanUseFoundNow;
+            useNowBtn.gameObject.SetActive(useNow);
+            UIKit.Place(takeBtn.GetComponent<RectTransform>(), 50, 432, useNow ? 166 : 250, 58);
+            UIKit.Place(dropBtn.GetComponent<RectTransform>(), useNow ? 404 : 320, 432, useNow ? 166 : 250, 58);
         }
 
         static bool KeyEsc()
@@ -913,5 +947,13 @@ namespace ZombieSurvival.UnityView
                 resultBody.text = $"{why}\n\n到達：{data.Stages[S.StageIndex].Name}  フェーズ {Math.Min(S.Phase, 100)}/100\n職業：{S.Class.Name}";
             }
         }
+    }
+
+    // カーソルが乗った／離れた時に呼ぶだけの小さな部品（地図のエリアなど）
+    public class HoverHook : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler
+    {
+        public Action Enter, Exit;
+        public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData e) => Enter?.Invoke();
+        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData e) => Exit?.Invoke();
     }
 }

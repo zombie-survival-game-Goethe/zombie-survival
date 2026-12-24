@@ -16,6 +16,7 @@ namespace ZombieSurvival.UnityView
             public string Name; public Rect Area; // Area は絵の中の位置（0〜1、左上が 0,0）
             public Action OnClick;
             public Image Glow; public Image[] Frame; public Text Label; public bool Hover;
+            public RawImage Outline, Fill;   // 物の形に沿った光る輪郭（絵から切り抜いた形）
         }
         readonly List<Spot> spots = new List<Spot>();
         RectTransform root, follow;
@@ -42,9 +43,19 @@ namespace ZombieSurvival.UnityView
             root.sizeDelta = new Vector2(b.x - a.x, b.y - a.y);
         }
 
-        public void Add(string name, float x0, float y0, float x1, float y1, Action onClick)
+        // shape：物の形の絵（Walk/shelter_ol_◯◯ と shelter_fill_◯◯）。あれば四角い枠の代わりに形に沿って光らせる
+        public void Add(string name, float x0, float y0, float x1, float y1, Action onClick, string shape = null)
         {
             var s = new Spot { Name = name, Area = Rect.MinMaxRect(x0, y0, x1, y1), OnClick = onClick };
+            var olTex = shape == null ? null : UIKit.Tex("Walk/shelter_ol_" + shape);
+            if (olTex != null)
+            {
+                // 輪郭と塗りは背景の絵と同じ大きさで重ねる（位置合わせ不要）。クリックは下の四角で受ける
+                s.Fill = UIKit.Picture(root, UIKit.Tex("Walk/shelter_fill_" + shape), "Fill_" + shape);
+                UIKit.Fill(s.Fill.rectTransform); s.Fill.raycastTarget = false; s.Fill.color = new Color(1, 0.85f, 0.4f, 0);
+                s.Outline = UIKit.Picture(root, olTex, "Outline_" + shape);
+                UIKit.Fill(s.Outline.rectTransform); s.Outline.raycastTarget = false;
+            }
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(SpotHover));
             var rt = (RectTransform)go.transform; rt.SetParent(root, false);
             rt.anchorMin = new Vector2(x0, 1 - y1); rt.anchorMax = new Vector2(x1, 1 - y0);
@@ -52,8 +63,8 @@ namespace ZombieSurvival.UnityView
             s.Glow = go.GetComponent<Image>();
             s.Glow.color = new Color(1, 0.85f, 0.4f, 0);
             // 細い枠（上下左右の4本）
-            s.Frame = new Image[4];
-            for (int i = 0; i < 4; i++)
+            s.Frame = new Image[s.Outline != null ? 0 : 4];
+            for (int i = 0; i < s.Frame.Length; i++)
             {
                 var f = UIKit.Panel(rt, "Frame" + i, new Color(1, 0.85f, 0.4f, 0), false); f.raycastTarget = false;
                 var fr = f.rectTransform;
@@ -82,7 +93,8 @@ namespace ZombieSurvival.UnityView
                 // ふだんはうっすら脈打つ（押せるとわかるように）、カーソルを乗せるとはっきり光る
                 float pulse = 0.25f + 0.2f * Mathf.Sin(t * 2.4f);
                 float a = s.Hover ? 1f : pulse;
-                s.Glow.color = new Color(1, 0.85f, 0.4f, s.Hover ? 0.12f : 0.001f);
+                s.Glow.color = new Color(1, 0.85f, 0.4f, s.Outline == null && s.Hover ? 0.12f : 0.001f);
+                if (s.Outline != null) { s.Outline.color = new Color(1, 0.85f, 0.4f, a * 0.85f); s.Fill.color = new Color(1, 0.85f, 0.4f, s.Hover ? 0.16f : 0); }
                 foreach (var f in s.Frame) f.color = new Color(1, 0.85f, 0.4f, a * 0.9f);
                 s.Label.color = new Color(1, 0.9f, 0.5f, s.Hover ? 1 : 0f);   // 名前はカーソルを乗せた時だけ
                 s.Label.fontSize = s.Hover ? 34 : 28;

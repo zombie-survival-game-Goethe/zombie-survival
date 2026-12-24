@@ -353,6 +353,21 @@ namespace ZombieSurvival.Core
             S.FoundItems.RemoveAt(0);
             if (S.FoundItems.Count == 0) AdvancePhase();
         }
+        // 見つけた物の1つ目を、カバンに入れずにその場で使う（食料・回復・抗生剤）
+        static readonly HashSet<string> UseNowIds = new HashSet<string> { "bandage", "medkit", "antibiotics", "canned_food", "dog_food", "raw_meat" };
+        public bool CanUseFoundNow => S.Status == Status.ItemFound && S.FoundItems.Count > 0 && UseNowIds.Contains(S.FoundItems[0].Id);
+        public bool IsDeadlyToUseFound => CanUseFoundNow && S.FoundItems[0].Id == "raw_meat" && S.Hp - 30 <= 0;
+        public void UseFoundItem()
+        {
+            if (!CanUseFoundNow) return;
+            var it = new InvItem { Id = S.FoundItems[0].Id, Count = 1, W = 1, H = 1 };
+            S.Bag.Add(it);        // 使う処理はカバンの中の物が相手なので、いったん入れてすぐ使う
+            UseItem(it);
+            S.Bag.Remove(it);
+            S.FoundItems.RemoveAt(0);
+            if (S.Status != Status.ItemFound) return;   // 生肉で倒れた等
+            if (S.FoundItems.Count == 0) AdvancePhase();
+        }
         public void SkipFoundItems()
         {
             if (S.Status != Status.ItemFound) return;
@@ -522,6 +537,53 @@ namespace ZombieSurvival.Core
         // カバン ⇔ ストレージ（セーフルームの中だけ）。TransferItem は空いている所へ自動で、TransferItemTo は指定したマスへ
         public bool TransferItem(InvItem it) => Transfer(it, true, 0, 0, false);
         public bool TransferItemTo(InvItem it, int x, int y, bool rotated = false) => Transfer(it, false, x, y, rotated);
+
+        // ===== 入れ替え：A を (x,y) に置こうとして、そこに別の物 B が1つだけある時、B を A が元いた場所へ動かす =====
+        // toStorage = A を置く先（カバン／ストレージ）。B は A が元いた入れ物の、A の元の位置へ（入らなければ回して試す）
+        public bool CanSwapAt(InvItem a, bool toStorage, int x, int y, bool rotated) => FindSwap(a, toStorage, x, y, rotated, out _, out _);
+        bool FindSwap(InvItem a, bool toStorage, int x, int y, bool rotated, out InvItem b, out bool bRot)
+        {
+            b = null; bRot = false;
+            bool fromStorage = InStorage(a);
+            if (toStorage != fromStorage && S.Status != Status.Shelter) return false;
+            int w = rotated ? a.H : a.W, h = rotated ? a.W : a.H;
+            if (x < 0 || y < 0 || x + w > ColsOf(toStorage) || y + h > RowsOf(toStorage)) return false;
+            var hits = ListOf(toStorage).Where(o => o != a && !(x + w <= o.X || x >= o.X + o.W || y + h <= o.Y || y >= o.Y + o.H)).ToList();
+            if (hits.Count != 1) return false;
+            var bb = hits[0];
+            foreach (bool rot in new[] { false, true })
+            {
+                int bw = rot ? bb.H : bb.W, bh = rot ? bb.W : bb.H;
+                int bx = a.X, by = a.Y;
+                if (bx + bw > ColsOf(fromStorage) || by + bh > RowsOf(fromStorage)) continue;
+                bool ok = true;
+                foreach (var o in ListOf(fromStorage))
+                {
+                    if (o == a || o == bb) continue;
+                    if (!(bx + bw <= o.X || bx >= o.X + o.W || by + bh <= o.Y || by >= o.Y + o.H)) { ok = false; break; }
+                }
+                // 同じ入れ物の中なら、B の行き先が A の新しい場所と重なってはだめ
+                if (ok && fromStorage == toStorage && !(bx + bw <= x || bx >= x + w || by + bh <= y || by >= y + h)) ok = false;
+                if (ok) { b = bb; bRot = rot; return true; }
+            }
+            return false;
+        }
+        public bool SwapItem(InvItem a, bool toStorage, int x, int y, bool rotated)
+        {
+            if (!FindSwap(a, toStorage, x, y, rotated, out var b, out bool bRot)) return false;
+            bool fromStorage = InStorage(a);
+            int ax = a.X, ay = a.Y;
+            if (rotated) { int t = a.W; a.W = a.H; a.H = t; }
+            if (bRot) { int t = b.W; b.W = b.H; b.H = t; }
+            if (fromStorage != toStorage)
+            {
+                ListOf(fromStorage).Remove(a); ListOf(toStorage).Add(a);
+                ListOf(toStorage).Remove(b); ListOf(fromStorage).Add(b);
+            }
+            a.X = x; a.Y = y; b.X = ax; b.Y = ay;
+            Log($"「{Data.Items[a.Id].Name}」と「{Data.Items[b.Id].Name}」の場所を入れ替えた。");
+            return true;
+        }
         bool Transfer(InvItem it, bool auto, int x, int y, bool rotated)
         {
             if (S.Status != Status.Shelter) return false;
@@ -584,7 +646,7 @@ namespace ZombieSurvival.Core
             switch (it.Id)
             {
                 case "bandage": S.Hp = Math.Min(S.MaxHp, S.Hp + 30); Log("包帯を使用。HPが30回復した。", LogKind.Success); break;
-                case "medkit": S.Hp = Math.Min(S.MaxHp, S.Hp + 80); Log("救急箱を使用。HPが80回復した！", LogKind.Success); break;
+                case "medkit": S.Hp = Math.Min(S.MaxHp, S.Hp + 80); S.Infection = Math.Max(0, S.Infection - 80); Log("救急箱を使用。HPが80回復し、汚染度が80%低下した！", LogKind.Success); break;
                 case "antibiotics": S.Infection = Math.Max(0, S.Infection - 35); Log("抗生剤を服用。汚染度が35%低下した。", LogKind.Success); break;
                 case "bear_trap":
                     S.TrapArmedStage = S.StageIndex;

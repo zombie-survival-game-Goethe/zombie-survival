@@ -193,7 +193,7 @@ namespace ZombieSurvival.UnityView
         }
 
         // 置ける：空いている、または同じ弾薬の上（まとめられる）
-        bool CanDrop(InvItem it, int x, int y, int w, int h) => G.CanPlaceIn(IsStorage, w, h, x, y, it) || G.CanMergeAt(IsStorage, it, x, y);
+        bool CanDrop(InvItem it, int x, int y, int w, int h) => G.CanPlaceIn(IsStorage, w, h, x, y, it) || G.CanMergeAt(IsStorage, it, x, y) || G.CanSwapAt(it, IsStorage, x, y, w != it.W);   // 重ねた物と入れ替えもOK
 
         public void EndDrag(InvItem it, Vector2 screenPos, Camera cam, Vector2Int grab, bool rotated)
         {
@@ -203,12 +203,12 @@ namespace ZombieSurvival.UnityView
             {
                 var c = CellAt(screenPos, cam) - grab;
                 bool same = c.x == it.X && c.y == it.Y && !rotated;
-                if (!same && !G.PlaceItem(it, c.x, c.y, rotated)) ctl.Toast("そこには置けません");
+                if (!same && !G.PlaceItem(it, c.x, c.y, rotated) && !G.SwapItem(it, IsStorage, c.x, c.y, rotated)) ctl.Toast("そこには置けません");
             }
             else if (TransferMode && Other != null && Other.Contains(screenPos, cam))
             {
                 var c = Other.CellAt(screenPos, cam) - grab;
-                if (!G.TransferItemTo(it, c.x, c.y, rotated)) ctl.Toast("そこには置けません");
+                if (!G.TransferItemTo(it, c.x, c.y, rotated) && !G.SwapItem(it, Other.IsStorage, c.x, c.y, rotated)) ctl.Toast("そこには置けません");
                 else selected = null;
                 ctl.AfterAction();
             }
@@ -220,7 +220,7 @@ namespace ZombieSurvival.UnityView
         void ClickCell(int x, int y)
         {
             if (selected == null) return;
-            if (!G.MoveItem(selected, x, y)) ctl.Toast("そこには置けません");
+            if (!G.MoveItem(selected, x, y) && !G.SwapItem(selected, IsStorage, x, y, false)) ctl.Toast("そこには置けません");
             else if (!Items.Contains(selected)) selected = null;   // 弾薬がまとまって消えた
             Refresh();
         }
