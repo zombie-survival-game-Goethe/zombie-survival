@@ -15,7 +15,10 @@ namespace ZombieSurvival.Core
         public string Id;
         public int X, Y, W, H;
         public int Count = 1;   // 弾薬の発数
-        public int Uses;        // 消火器の残り回数
+        public int Uses;        // 消火器・スタンガンの残り回数
+        public int Level = 1;   // 強化のレベル（ハンドガン・ショットガン・防弾装備）
+        public int Charge;      // バッテリーの残り（％）：車のバッテリー・懐中電灯
+        public bool Held;       // 懐中電灯を手に持っている（点いている）
     }
 
     public class Enemy
@@ -76,6 +79,10 @@ namespace ZombieSurvival.Core
         public string KillerType;
         public List<LogEntry> Log = new List<LogEntry>();
         public int NextInstanceId = 1;
+        public double FleeBonus;          // 瓶を投げた：このターンだけ回避率アップ
+        public string PendingDrop;        // 倒した敵が落とした物（警備員ゾンビの防弾装備）
+        public Quest Quest;               // 受けている依頼
+        public List<Quest> QuestOffers = new List<Quest>();   // 掲示板に貼ってある依頼
 
         public int StageIndex => System.Math.Min((Phase - 1) / 10, 9);
         public bool Has(string id) => Bag.Any(i => i.Id == id);

@@ -15,7 +15,7 @@ public class ClearBot : SmartBot {
     {"ammo4", 10}, {"ammo6", 15}, {"ammo8", 18},
     {"anti_mask", 1}, {"anti_nomask", 4}, {"medkit6", 2}, {"flare6", 2},
     {"healBandage", 60}, {"healMedkit", 44}, {"antiAt", 31},
-    {"bossHeal", 30}, {"preBossHp", 70}, {"wGun", 1.0}, {"wHeal", 1.0}, {"wFood", 1.0}, {"wCrowbar", 6}, {"meatKeep", 2},
+    {"bossHeal", 30}, {"preBossHp", 70}, {"wGun", 1.0}, {"wHeal", 1.0}, {"wFood", 1.0}, {"wCrowbar", 6}, {"meatKeep", 2}, {"costMolotov", 18}, {"costStun", 14}, {"wNew", 6},
   };
   public ClearBot(Dictionary<string, double> k = null) : base() { if (k != null) K = new Dictionary<string, double>(k); SyncP(); }
   void SyncP() { P = (double[])P.Clone(); P[0] = K["healBandage"]; P[1] = K["healMedkit"]; P[2] = K["antiAt"]; }
@@ -32,6 +32,12 @@ public class ClearBot : SmartBot {
     n["antibiotics"] = (int)Math.Round(S.Has("gas_mask") ? K["anti_mask"] + (st >= 8 ? 1 : 0) : (st <= 4 ? K["anti_nomask"] : 2));
     if (st >= 6) { n["medkit"] = (int)Math.Round(K["medkit6"]); n["flare"] = (int)Math.Round(K["flare6"]); }
     n["crowbar"] = 1;   // 弾がいらない近接武器
+    // 新しいアイテム
+    n["armor"] = 1;
+    n["molotov"] = st >= 7 ? 2 : st >= 3 ? 1 : 0;
+    n["stun_gun"] = st >= 2 ? 1 : 0;
+    n["bottle"] = 1;
+    n["lighter"] = st >= 1 && st <= 5 ? 1 : 0;
     return n;
   }
 
@@ -46,7 +52,10 @@ public class ClearBot : SmartBot {
     if (id == "raw_meat") { int other = S.Bag.Count(i => i.Id == "canned_food" || i.Id == "dog_food"); return other >= K["meatKeep"] ? 3 : base.Val(g, id) - 2; }
     return base.Val(g, id);
   }
+  protected override bool IsJunk(GameEngine g, InvItem i) => base.IsJunk(g, i) && i.Id != "crowbar" && !(i.Id == "car_battery" && g.S.Bag.Concat(g.S.Storage).Any(x => x.Id == "stun_gun" || x.Id == "flashlight"));
   protected override void AdjustWeights(GameEngine g, Dictionary<string, double> w) {
+    double nw = K["wNew"];
+    w["armor"] = nw * 1.4; w["molotov"] = nw * (g.S.StageIndex >= 4 ? 1.3 : 0.7); w["stun_gun"] = nw * 1.1; w["bottle"] = nw * 0.4; w["lighter"] = nw * 0.5;
     foreach (var id in new[] { "shotgun", "handgun" }) if (w.ContainsKey(id)) w[id] *= K["wGun"];
     foreach (var id in new[] { "medkit", "bandage", "antibiotics" }) if (w.ContainsKey(id)) w[id] *= K["wHeal"];
     foreach (var id in new[] { "canned_food", "dog_food", "raw_meat" }) if (w.ContainsKey(id)) w[id] *= K["wFood"];
@@ -83,9 +92,11 @@ public class ClearBot : SmartBot {
     var S = g.S; var e = S.CurrentEnemy; var d = e.Def; double hpc = HpCost(g);
     double inf = d.InfPenalty, gas = (d.DeathGas > 0 && !S.Has("gas_mask")) ? d.DeathGas : 0;
     if (opt == "flare") return K["costFlare"];
+    if (opt == "stun") return K["costStun"];
+    if (opt == "molotov" && d.Id != "titan") return K["costMolotov"] + gas * K["costInf"] - d.Reward * K["gold"];
     if (opt == "extinguisher") return K["costFlare"] * 0.8;
     if (opt == "flee") {
-      double p = Math.Max(0.01, g.FleeChance); double fails = (1 - p) / p;
+      double p = Math.Max(0.01, Math.Min(1, g.FleeChance + (g.CanThrowBottle ? 0.2 : 0))); double fails = (1 - p) / p;
       return fails * (d.Dmg * hpc + inf * K["costInf"]) + (1 / p) * 5 * K["costHunger"] + DeathProbFlee(g) * K["deathPenalty"] + d.Reward * K["gold"] * 0.5;
     }
     FightStats(g, opt, out double turns, out int worst);
@@ -94,9 +105,10 @@ public class ClearBot : SmartBot {
     var wd = Run.Data.Weapons[opt];
     if (wd.UsesAmmo) { c += turns * K["costAmmo"]; if (S.AmmoCount < worst) c += (worst - S.AmmoCount) * 8; }
     if (opt == "rocket_launcher") c += K["costRocket"];
+    if (opt == "molotov") c += K["costMolotov"];
     if (wd.Melee) c += K["meleeBias"];
     // 反撃で死ぬか
-    if ((worst - 1) * d.Dmg >= S.Hp) c += K["deathPenalty"] * (wd.Melee ? 1 : 0.35);
+    if ((worst - 1) * g.DamageTaken(d.Dmg) >= S.Hp) c += K["deathPenalty"] * (wd.Melee ? 1 : 0.35);
     // 感染で死ぬか
     if (S.Infection + counters * inf + gas >= 100) c += K["deathPenalty"];
     return c;
@@ -107,16 +119,21 @@ public class ClearBot : SmartBot {
     foreach (var w in new[] { "rocket_launcher", "shotgun", "handgun", "crowbar", "fist" }) if (g.CanUseWeapon(w)) l.Add(w);
     if (S.Has("flare")) l.Add("flare");
     if (S.Has("extinguisher")) l.Add("extinguisher");
+    if (g.CanUseWeapon("molotov")) l.Add("molotov");
+    if (g.HasStunCharge) l.Add("stun");
     l.Add("flee");
     return l;
   }
   public static void DoOpt(GameEngine g, string o, Random r) {
-    if (o == "flee") g.Flee(); else if (o == "flare") g.UseFlare(); else if (o == "extinguisher") g.UseExtinguisher();
+    if (o == "flee") { if (g.CanThrowBottle) g.ThrowBottle(); g.Flee(); } else if (o == "flare") g.UseFlare(); else if (o == "extinguisher") g.UseExtinguisher(); else if (o == "stun") g.UseStunGun();
     else g.Fight(o, g.NeedsAim(o) ? Aim(r) : AimZone.Body);
   }
 
   protected override void Encounter(GameEngine g, Random r) {
     var S = g.S; string t = S.CurrentEnemy.Type;
+    // 懐中電灯は戦う時だけ点ける（バッテリーの節約）
+    var fl = S.Bag.FirstOrDefault(i => i.Id == "flashlight" && i.Charge > 0);
+    if (fl != null && !fl.Held) g.ToggleFlashlight(fl);
     // 大群・タイタン：ボス用のロケランは守る（知識）
     if ((t == "horde" || t == "titan") && S.Has("flare") && S.Bag.Concat(S.Storage).Count(i => i.Id == "rocket_launcher") <= 1 && S.StageIndex >= 5) { g.UseFlare(); return; }
     var best = EncounterOpts(g).OrderBy(o => OptionCost(g, o)).First();
@@ -124,8 +141,25 @@ public class ClearBot : SmartBot {
   }
 
   // 買い物：バールは売らない、足りない物は学習した Needs で
+  // 作業台と依頼（買い物の前に）
+  void Workbench(GameEngine g) {
+    var S = g.S;
+    if (S.Quest != null && S.Quest.Done) g.ClaimQuest();
+    if (g.CanDeliver) { g.Deliver(); g.ClaimQuest(); }
+    if (S.Quest == null) { var q = S.QuestOffers.FirstOrDefault(o => o.Kind == "kill" && o.Target == null) ?? S.QuestOffers.FirstOrDefault(o => o.Kind == "hp") ?? S.QuestOffers.FirstOrDefault(o => o.Kind == "deliver" && g.Have(o.Target) >= o.Need); if (q != null) g.AcceptQuest(q); if (g.CanDeliver) { g.Deliver(); g.ClaimQuest(); } }
+    var R = GameEngine.Recipes.ToDictionary(r => r.Id);
+    if (!S.Bag.Concat(S.Storage).Any(i => i.Id == "armor") && g.CanCraft(R["armor"])) g.Craft(R["armor"]);
+    foreach (var it in S.Bag.Where(i => i.Id == "armor" || i.Id == "handgun" || i.Id == "shotgun").OrderBy(i => i.Id == "armor" ? 0 : 1).ToList()) while (g.CanUpgrade(it)) g.UpgradeItem(it);
+    while (g.CanCraft(R["molotov"]) && S.StageIndex >= 3) g.Craft(R["molotov"]);
+    while (g.CanCraft(R["cooked_meat"])) g.Craft(R["cooked_meat"]);
+    while (g.CanCraft(R["bandage"])) g.Craft(R["bandage"]);
+    foreach (var it in S.Bag.Where(i => i.Id == "stun_gun").ToList()) while (g.CanRepair(it)) g.Repair(it);
+    // 2つ目以降の銃は分解して鉄屑に
+    foreach (var it in S.Bag.Concat(S.Storage).Where(i => (i.Id == "handgun" && (S.Has("shotgun") || S.Bag.Count(x => x.Id == "handgun") > 1))).ToList()) if (S.Bag.Count(x => x.Id == "handgun") > 1 || S.Has("shotgun")) g.DismantleItem(it);
+  }
   public override void Shop(GameEngine g, int plan) {
     var S = g.S;
+    Workbench(g);
     // 親の Shop はバールを売るので、いったんストレージに避難させる
     var crow = S.Bag.FirstOrDefault(i => i.Id == "crowbar");
     bool moved = crow != null && g.TransferItem(crow);
@@ -138,6 +172,8 @@ public class ClearBot : SmartBot {
 
   public override void UseItems(GameEngine g) {
     var S = g.S;
+    var lit = S.Bag.FirstOrDefault(i => i.Id == "flashlight" && i.Held);
+    if (lit != null && S.Status != Status.Encounter) g.ToggleFlashlight(lit);
     if (S.Phase >= 99 && S.Status == Status.Explore) {
       while (S.Hp <= K["preBossHp"]) { var it = S.Bag.FirstOrDefault(i => (i.Id == "medkit" || i.Id == "bandage") && g.CanUse(i)); if (it == null) break; g.UseItem(it); }
     }

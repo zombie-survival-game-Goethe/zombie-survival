@@ -30,7 +30,7 @@ namespace UnityEngine { public struct Rect { public static Rect MinMaxRect(float
   public enum RuntimeInitializeLoadType{AfterSceneLoad} public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t){} }
   public class AudioClip : Object { public static AudioClip Create(string n,int l,int c,int f,bool s)=>null; public bool SetData(float[] d,int o)=>true; }
   public class AudioSource : Behaviour { public bool playOnAwake; public void PlayOneShot(AudioClip c,float v){} }
-  public enum TextAnchor{UpperLeft,UpperCenter,MiddleLeft,MiddleCenter,MiddleRight,LowerLeft,LowerCenter,LowerRight} public enum HorizontalWrapMode{Wrap} public enum VerticalWrapMode{Truncate,Overflow}
+  public enum TextAnchor{UpperLeft,UpperCenter,MiddleLeft,MiddleCenter,MiddleRight,LowerLeft,UpperRight,LowerCenter,LowerRight} public enum HorizontalWrapMode{Wrap} public enum VerticalWrapMode{Truncate,Overflow}
   public enum RenderMode{ScreenSpaceOverlay} public class Canvas : Behaviour { public RenderMode renderMode; public float scaleFactor; }
   public struct Vector2Int { public int x,y; public Vector2Int(int x,int y){this.x=x;this.y=y;} public static Vector2Int operator-(Vector2Int a,Vector2Int b)=>a; }
   public static class RectTransformUtility { public static bool RectangleContainsScreenPoint(RectTransform r,Vector2 p,Camera c)=>false; public static bool ScreenPointToLocalPointInRectangle(RectTransform r, Vector2 p, Camera c, out Vector2 lp){lp=p;return true;} }

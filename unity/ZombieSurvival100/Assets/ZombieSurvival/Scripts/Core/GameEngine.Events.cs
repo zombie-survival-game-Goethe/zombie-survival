@@ -93,7 +93,7 @@ namespace ZombieSurvival.Core
             foreach (var ev in ActiveStageEvents())
             {
                 string note = ev.Name;
-                if (ev.Eva != 0) { if (ev.NoFlashlight && S.Has("flashlight")) note += "(懐中電灯で無効)"; else m.Eva += ev.Eva; }
+                if (ev.Eva != 0) { if (ev.NoFlashlight && BlackoutProtected) note += FlashlightOn ? "(懐中電灯で無効)" : "(ライターで無効)"; else m.Eva += ev.Eva; }
                 if (ev.Enc != 0) m.Enc += ev.Enc;
                 if (ev.Infect > 0) { if (ev.GasMaskBlocks && S.Has("gas_mask")) note += "(ガスマスクで無効)"; else m.Infect += ev.Infect; }
                 m.HordeMult *= ev.HordeMult;

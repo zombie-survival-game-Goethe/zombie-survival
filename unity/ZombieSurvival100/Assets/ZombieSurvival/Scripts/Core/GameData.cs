@@ -11,7 +11,7 @@ namespace ZombieSurvival.Core
         // 倒すのに必要な発数：武器 → [頭, 体]（書いていない武器は1発。体力は24を発数で割った分ずつ減る）
         public Dictionary<string, int[]> Kills = new Dictionary<string, int[]>(); }
     public class WeaponDef { public string Id, Name; public int Power; public bool UsesAmmo, SingleUse, Melee, Innate; }   // Melee=殴る（狙わない）、Innate=持っていなくても使える（素手）
-    public class ItemDef { public string Id, Name, Type, Desc; public int W, H, Count, MaxCount, Uses; public bool Metal, Stackable, NoRandomDrop, EventOnly; public double Weight = 1; }
+    public class ItemDef { public string Id, Name, Type, Desc; public int W, H, Count, MaxCount, Uses, Charge; public bool Metal, Stackable, NoRandomDrop, EventOnly; public double Weight = 1; }
     public class BossAttackDef { public string Id, Name, Desc; }
     public class BossDef { public string Name; public int Hp; public Dictionary<string, int> WeaponDamage = new Dictionary<string, int>(); public List<BossAttackDef> Attacks = new List<BossAttackDef>(); }
     public class EnemyViewDef { public double H, Sway, Speed; }
@@ -32,6 +32,7 @@ namespace ZombieSurvival.Core
         public Dictionary<string, double> BossAimMult = new Dictionary<string, double>();
         public Dictionary<string, double> AimSpeed = new Dictionary<string, double>();
         public double AimNearHead = 0.4;
+        public double GuardArmorDrop = 0.35;   // 警備員ゾンビが防弾装備を落とす確率
         public Dictionary<string, string> EndingClassLine = new Dictionary<string, string>();
 
         public int AmmoPerPickup = 5, KillReward = 3, BackpackPrice = 30, ShopSlots = 3, ShelterHpHeal = 20;
@@ -60,7 +61,7 @@ namespace ZombieSurvival.Core
                 g.Weapons[w.Str("id")] = new WeaponDef { Id = w.Str("id"), Name = w.Str("name"), Power = (int)w.Num("power"), UsesAmmo = w.Bool("usesAmmo"), SingleUse = w.Bool("singleUse"), Melee = w.Bool("melee"), Innate = w.Bool("innate") };
             foreach (Dictionary<string, object> it in root.Arr("items"))
             {
-                var d = new ItemDef { Id = it.Str("id"), Name = it.Str("name"), Type = it.Str("type"), Desc = it.Str("desc"), W = (int)it.Num("w", 1), H = (int)it.Num("h", 1), Count = (int)it.Num("count", 1), MaxCount = (int)it.Num("maxCount", 1), Uses = (int)it.Num("uses"), Metal = it.Bool("metal"), Stackable = it.Bool("stackable"), NoRandomDrop = it.Bool("noRandomDrop"), EventOnly = it.Bool("eventOnly"), Weight = it.Num("weight", 1) };
+                var d = new ItemDef { Id = it.Str("id"), Name = it.Str("name"), Type = it.Str("type"), Desc = it.Str("desc"), W = (int)it.Num("w", 1), H = (int)it.Num("h", 1), Count = (int)it.Num("count", 1), MaxCount = (int)it.Num("maxCount", 1), Uses = (int)it.Num("uses"), Charge = (int)it.Num("charge"), Metal = it.Bool("metal"), Stackable = it.Bool("stackable"), NoRandomDrop = it.Bool("noRandomDrop"), EventOnly = it.Bool("eventOnly"), Weight = it.Num("weight", 1) };
                 g.Items[d.Id] = d; g.ItemOrder.Add(d.Id);
             }
             var b = root.Obj("boss");

@@ -83,6 +83,7 @@ namespace ZombieSurvival.Core
         readonly Random rng;
         public string Weapon;
         public bool BossMode;
+        public double Steady = 1;   // 銃を強化すると小さくなる（手ぶれ）
 
         public Aimer(string weapon, bool bossMode, Random rng)
         {
@@ -95,7 +96,7 @@ namespace ZombieSurvival.Core
             if (box != null && rng.NextDouble() < nearHead)
             {
                 var h = Aim.Head(box.Value, BossMode);
-                wx = h.X + (rng.NextDouble() - 0.5) * 26; wy = h.Y + (rng.NextDouble() - 0.5) * 22; // 頭のすぐ近くを通る
+                wx = h.X + (rng.NextDouble() - 0.5) * 26 * Steady; wy = h.Y + (rng.NextDouble() - 0.5) * 22 * Steady; // 頭のすぐ近くを通る
             }
             else { wx = 40 + rng.NextDouble() * 400; wy = 40 + rng.NextDouble() * 240; }
             hasWay = true;

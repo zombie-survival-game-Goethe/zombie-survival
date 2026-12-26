@@ -60,7 +60,7 @@ namespace ZombieSurvival.UnityView
             if (selected != null && !Items.Contains(selected)) selected = null;
             // 中身が変わった時だけ作り直す
             string key = G.S.Status + "|" + Cols + "x" + Rows + "|" + G.S.Gold + "|" + G.S.Hp + "|" + TransferMode + "|" + (selected?.InstanceId ?? 0) + "|" +
-                         string.Join(";", Items.Select(i => $"{i.InstanceId},{i.X},{i.Y},{i.W},{i.H},{i.Count},{i.Uses}"));
+                         string.Join(";", Items.Select(i => $"{i.InstanceId},{i.X},{i.Y},{i.W},{i.H},{i.Count},{i.Uses},{i.Level},{i.Charge},{i.Held}"));
             if (key == lastKey || Dragging) return;
             lastKey = key;
             Rebuild();
@@ -101,7 +101,7 @@ namespace ZombieSurvival.UnityView
                 var drag = box.gameObject.AddComponent<BagItemDrag>(); drag.View = this; drag.Item = item;
                 ItemPicture(box.transform, it, it.W, it.H);
 
-                string badge = it.Id == "ammo" ? $"×{it.Count}" : it.Id == "extinguisher" ? $"残{it.Uses}" : "";
+                string badge = G.Data.Items[it.Id].Stackable ? $"×{it.Count}" : (it.Id == "extinguisher" || it.Id == "stun_gun") ? $"残{it.Uses}" : it.Id == "car_battery" ? $"{it.Charge}%" : it.Id == "flashlight" ? (it.Held ? "点灯" : "") + $"{it.Charge}%" : it.Level > 1 ? $"LV{it.Level}" : "";
                 if (badge != "")
                 {
                     var t = UIKit.Shadow(UIKit.Label(box.transform, badge, 20, Color.white, TextAnchor.LowerRight));
@@ -135,6 +135,7 @@ namespace ZombieSurvival.UnityView
             return pic;
         }
 
+        static int it0Level(InvItem i) => i == null ? 0 : i.Level;
         void RebuildInfo()
         {
             UIKit.Clear(buttons);
@@ -146,13 +147,15 @@ namespace ZombieSurvival.UnityView
                 return;
             }
             var d = G.Data.Items[selected.Id];
-            itemName.text = d.Name;
+            itemName.text = d.Name + (it0Level(selected) > 1 ? $" LV{selected.Level}" : "");
             itemDesc.text = UIKit.Plain(d.Desc);
             var it = selected;
             if (!IsStorage && G.CanUse(it))
                 UIKit.Button(buttons, G.IsDeadlyToUse(it) ? "使う(危険!)" : "使う", G.IsDeadlyToUse(it) ? UIKit.Red : UIKit.Green, () => { G.UseItem(it); ctl.AfterAction(); }, 22);
             if (TransferMode)
                 UIKit.Button(buttons, IsStorage ? "取り出す" : "預ける", UIKit.Blue, () => { if (G.TransferItem(it)) { selected = null; Other?.Refresh(); } else ctl.Toast(IsStorage ? "カバンに空きがない" : "ストレージに空きがない"); Refresh(); ctl.AfterAction(); }, 22);
+            if (!IsStorage && it.Id == "flashlight")
+                UIKit.Button(buttons, it.Held ? "しまう" : "手に持つ", UIKit.Amber, () => { G.ToggleFlashlight(it); ctl.AfterAction(); Refresh(); }, 22);
             if (it.W != it.H) UIKit.Button(buttons, "回転", UIKit.Slate, () => { if (!G.RotateItem(it)) ctl.Toast("回せる空きがありません"); Refresh(); }, 22);
             if (G.S.Status == Status.Shelter)   // ストレージの中身も売れる
             {

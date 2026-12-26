@@ -13,12 +13,13 @@ public class Bot {
   public static double[] Default => new double[] { 60.7, 43.8, 31.0, 31.8, 0, 4, 2, 1, 0, 1, 1, 0, 63.7, 1, 101, 0, 40.3 };
   public Bot(double[] p = null) { P = p ?? Default; }
 
-  static readonly string[] Food = { "canned_food", "dog_food", "raw_meat" };
+  static readonly string[] Food = { "canned_food", "cooked_meat", "dog_food", "raw_meat" };
   // 持っておく価値（カバンがいっぱいの時に何を捨てるか・何を買うか）
   public static readonly Dictionary<string, double> Value = new Dictionary<string, double> {
     {"rocket_launcher",16},{"shotgun",14},{"handgun",11},{"ammo",8},{"gas_mask",9},{"canned_food",9},{"medkit",9},{"antibiotics",9},
     {"raw_meat",6},{"dog_food",6},{"bandage",7},{"extinguisher",8},{"flare",7},{"running_shoes",6},{"flashlight",6},{"guard_key",15},
-    {"bear_trap",4},{"crowbar",4},{"camera",3},{"stethoscope",2},{"car_battery",1} };
+    {"bear_trap",4},{"crowbar",4},{"camera",3},{"stethoscope",2},{"car_battery",1},
+    {"molotov",10},{"stun_gun",10},{"armor",11},{"cooked_meat",9},{"bottle",3},{"lighter",3},{"scrap",3},{"cloth",3} };
   public static double V(string id) => Value.TryGetValue(id, out var v) ? v : 3;
   // その時の状況での価値：食料は残りが少ないほど大事、銃がなければ弾は要らない、など
   public virtual double Val(GameEngine g, string id) {

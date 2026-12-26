@@ -8,7 +8,7 @@ using System; using System.Collections.Generic; using System.Linq; using ZombieS
 
 public class SmartBot : Bot {
   public SmartBot(double[] p = null) : base(p) { }
-  static readonly string[] Food = { "canned_food", "dog_food", "raw_meat" };
+  static readonly string[] Food = { "canned_food", "cooked_meat", "dog_food", "raw_meat" };
   int Count(GameEngine g, string id) => g.S.Bag.Concat(g.S.Storage).Where(i => i.Id == id).Sum(i => id == "ammo" ? i.Count : 1);
   int FoodCount(GameEngine g) => g.S.Bag.Count(i => Food.Contains(i.Id));
   int Stage(GameEngine g) => g.S.StageIndex;
@@ -68,7 +68,7 @@ public class SmartBot : Bot {
   }
   bool UseOne(GameEngine g, string id) { var it = g.S.Bag.FirstOrDefault(i => i.Id == id); if (it == null || !g.CanUse(it)) return false; g.UseItem(it); return true; }
   bool Heal(GameEngine g, int need) => need >= 60 ? (UseOne(g, "medkit") || UseOne(g, "bandage")) : (UseOne(g, "bandage") || UseOne(g, "medkit"));
-  bool Eat(GameEngine g) => UseOne(g, "canned_food") || UseOne(g, "dog_food") || (g.S.Hp > 40 && UseOne(g, "raw_meat"));
+  bool Eat(GameEngine g) => UseOne(g, "canned_food") || UseOne(g, "cooked_meat") || UseOne(g, "dog_food") || (g.S.Hp > 40 && UseOne(g, "raw_meat"));
 
   // 戦闘：ロケランは大群・タイタン・（ピンチの）ミュータント用に温存
   protected override void Encounter(GameEngine g, Random r) {
@@ -101,7 +101,7 @@ public class SmartBot : Bot {
         if (junk != null) { if (!g.Sell(junk)) g.DiscardItem(junk); g.TransferItem(it); }
       }
     }
-    foreach (var junk in S.Bag.Where(i => i.Id == "car_battery" || i.Id == "stethoscope" || i.Id == "camera" || i.Id == "crowbar" || i.Id == "bear_trap").ToList()) g.Sell(junk);
+    foreach (var junk in S.Bag.Where(i => IsJunk(g, i)).ToList()) g.Sell(junk);
     if (plan == 3) { Stash(g); return; }
     // 買う候補を「足りなさ×大事さ」で並べる
     var weight = new Dictionary<string, double> { {"gas_mask", st <= 4 || st == 7 ? 10 : 3}, {"canned_food", 7}, {"dog_food", 5}, {"raw_meat", 4},
@@ -123,6 +123,7 @@ public class SmartBot : Bot {
     if (plan == 1 && gun) while (g.BuyAmmo()) { }
     Stash(g);
   }
+  protected virtual bool IsJunk(GameEngine g, InvItem i) => i.Id == "car_battery" || i.Id == "stethoscope" || i.Id == "camera" || i.Id == "crowbar" || i.Id == "bear_trap";
   protected virtual void AdjustWeights(GameEngine g, Dictionary<string, double> w) { }
   // ボス用の予備（2本目以降のロケラン、余った発煙筒）はストレージへ。91より前だけ
   void Stash(GameEngine g) {

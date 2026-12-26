@@ -340,6 +340,33 @@
           20
         ]
       }
+    },
+    {
+      "id": "guard",
+      "name": "警備員ゾンビ",
+      "dmg": 20,
+      "evaPenalty": 0,
+      "infPenalty": 0,
+      "hp": 120,
+      "kills": {
+        "handgun": [
+          2,
+          3
+        ],
+        "shotgun": [
+          1,
+          1
+        ],
+        "crowbar": [
+          5,
+          5
+        ],
+        "fist": [
+          8,
+          8
+        ]
+      },
+      "reward": 5
     }
   ],
   "boss": {
@@ -351,7 +378,8 @@
       "shotgun": 10,
       "rocket_launcher": 25,
       "crowbar": 3,
-      "fist": 1
+      "fist": 1,
+      "molotov": 10
     },
     "attacks": [
       {
@@ -408,6 +436,13 @@
       "power": 999,
       "usesAmmo": false,
       "singleUse": true
+    },
+    {
+      "id": "molotov",
+      "name": "火炎瓶",
+      "power": 0,
+      "usesAmmo": false,
+      "singleUse": true
     }
   ],
   "items": [
@@ -417,7 +452,7 @@
       "w": 2,
       "h": 1,
       "type": "weapon",
-      "desc": "標準的な拳銃。戦闘時、弾薬を1発消費して確実に撃破する。",
+      "desc": "標準的な拳銃。弾薬を1発ずつ使う。作業台で強化（LV3まで）すると手ぶれが小さく、照準がゆっくりになる。分解すると鉄屑3個。",
       "metal": true
     },
     {
@@ -426,7 +461,7 @@
       "w": 3,
       "h": 1,
       "type": "weapon",
-      "desc": "散弾銃。弾薬1発でハンドガン3発分の威力。ブルートやミュータントも一撃。大群には効かない。イベントかショップで入手。",
+      "desc": "散弾銃。弾薬1発で大きな威力。大群には効かない。作業台で強化（LV3まで）すると手ぶれが小さく、照準がゆっくりになる。分解すると鉄屑5個。",
       "eventOnly": true,
       "metal": true
     },
@@ -458,7 +493,7 @@
       "w": 2,
       "h": 1,
       "type": "heal",
-      "desc": "使用するとHPを30回復する。"
+      "desc": "使用するとHPを30回復する。作業台で布2枚から作れる／分解すると布2枚。"
     },
     {
       "id": "medkit",
@@ -466,7 +501,7 @@
       "w": 2,
       "h": 2,
       "type": "heal",
-      "desc": "重傷を治療する。使用するとHPを80回復し、汚染度を80%低下させる。"
+      "desc": "重傷を治療する。使用するとHPを80回復し、汚染度を80%低下させる。作業台で包帯1個＋抗生剤2個から作れる。"
     },
     {
       "id": "antibiotics",
@@ -506,7 +541,8 @@
       "w": 1,
       "h": 2,
       "type": "utility",
-      "desc": "周囲を明るく照らす。所持しているだけで回避率が+10%される。"
+      "desc": "カバンで「手に持つ」と点灯：停電でも回避率が下がらず、さらに回避率+10%。点けている間は1フェーズごとにバッテリーが10%減る（作業台で車のバッテリーを使って充電）。",
+      "charge": 100
     },
     {
       "id": "flare",
@@ -595,7 +631,91 @@
       "w": 2,
       "h": 2,
       "type": "special",
-      "desc": "重く逃走率が-10%下がる重荷。使い道はなく、ショップで20Gで売れる売却専用アイテム。",
+      "desc": "重く逃走率が-10%下がる。作業台でスタンガンや懐中電灯の充電に使える（1回10%）。売値は残りの％で下がる。",
+      "metal": true,
+      "charge": 100
+    },
+    {
+      "id": "molotov",
+      "name": "火炎瓶",
+      "w": 2,
+      "h": 1,
+      "type": "weapon",
+      "desc": "戦闘で投げると、ゾンビの大群も焼き払える（ほとんどの敵は一撃）。タイタンにはショットガン1発分、ホルゼインには10ダメージ。使い切り。",
+      "noRandomDrop": true
+    },
+    {
+      "id": "bottle",
+      "name": "瓶",
+      "w": 2,
+      "h": 1,
+      "type": "utility",
+      "desc": "戦闘中に投げると、割れる音でゾンビを誘導してそのターンだけ回避率+20%。火炎瓶の材料にもなる。",
+      "weight": 0.6
+    },
+    {
+      "id": "lighter",
+      "name": "ライター",
+      "w": 1,
+      "h": 1,
+      "type": "utility",
+      "desc": "持っていれば停電で回避率が下がらない。作業台で火炎瓶や肉を作る道具（使っても無くならない）。",
+      "weight": 0.4,
+      "metal": true
+    },
+    {
+      "id": "cooked_meat",
+      "name": "肉",
+      "w": 1,
+      "h": 1,
+      "type": "food",
+      "desc": "こんがり焼いた肉。使用すると空腹度を70回復する。",
+      "noRandomDrop": true
+    },
+    {
+      "id": "scrap",
+      "name": "鉄屑",
+      "w": 1,
+      "h": 1,
+      "type": "material",
+      "desc": "作業台で銃・防弾装備の強化や、トラバサミ・防弾装備の作成に使う。1マスに10個まで重なる。",
+      "count": 1,
+      "maxCount": 10,
+      "stackable": true,
+      "weight": 0.8,
+      "metal": true
+    },
+    {
+      "id": "cloth",
+      "name": "布",
+      "w": 1,
+      "h": 1,
+      "type": "material",
+      "desc": "作業台で包帯や火炎瓶の材料になる。1マスに10枚まで重なる。",
+      "count": 1,
+      "maxCount": 10,
+      "stackable": true,
+      "weight": 0.8
+    },
+    {
+      "id": "armor",
+      "name": "防弾装備",
+      "w": 2,
+      "h": 1,
+      "type": "gear",
+      "desc": "カバンに入っていると、受けるダメージが5減る（作業台で強化するとLV2で-10、LV3で-15）。",
+      "noRandomDrop": true,
+      "metal": true
+    },
+    {
+      "id": "stun_gun",
+      "name": "スタンガン",
+      "w": 2,
+      "h": 1,
+      "type": "utility",
+      "desc": "戦闘中に使うと100%逃げられる。3回まで使える。作業台で車のバッテリーを10%使うと1回分充電できる。",
+      "uses": 3,
+      "noRandomDrop": true,
       "metal": true
     }
   ],
@@ -618,7 +738,15 @@
     "rocket_launcher": 20,
     "bear_trap": 10,
     "running_shoes": 10,
-    "antibiotics": 2
+    "antibiotics": 2,
+    "molotov": 15,
+    "bottle": 3,
+    "lighter": 4,
+    "cooked_meat": 6,
+    "scrap": 2,
+    "cloth": 1,
+    "armor": 15,
+    "stun_gun": 15
   },
   "sellOverride": {
     "car_battery": 20
@@ -627,11 +755,12 @@
     "AMMO_PER_PICKUP": 5,
     "KILL_REWARD": 3,
     "BACKPACK_PRICE": 30,
-    "SHOP_SLOTS": 3,
+    "SHOP_SLOTS": 4,
     "SHELTER_HP_HEAL": 20,
     "SELL_RATE": 0.75,
     "AUTO_EAT_ORDER": [
       "canned_food",
+      "cooked_meat",
       "dog_food",
       "raw_meat"
     ],

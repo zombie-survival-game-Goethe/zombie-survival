@@ -55,7 +55,7 @@ namespace ZombieSurvival.Core
             {
                 double e = 0.5;
                 if (S.Has("car_battery")) e -= 0.1;
-                if (S.Has("flashlight")) e += 0.1;
+                if (FlashlightOn) e += 0.1;   // 懐中電灯は手に持って点けている時だけ
                 if (S.Has("running_shoes")) e += 0.1;
                 e += Mods().Eva;
                 return Math.Max(0, Math.Min(1, e));
@@ -78,7 +78,7 @@ namespace ZombieSurvival.Core
             {
                 if (TrapArmed) return 1;
                 var z = S.CurrentEnemy != null ? S.CurrentEnemy.Def : Data.Zombies["normal"];
-                return Math.Max(0.1, Evasion - z.EvaPenalty);
+                return Math.Max(0.1, Math.Min(1, Evasion - z.EvaPenalty + S.FleeBonus));
             }
         }
         // 照準が1秒に動く距離（480×320の画面で）。先のステージ・速い敵ほど速い
@@ -156,6 +156,7 @@ namespace ZombieSurvival.Core
                 S.Status = Status.Explore; return;
             }
             S.Phase++;
+            DrainFlashlight();
             if (S.Phase > 100) return;
             if ((S.Phase - 1) % 10 == 0 && S.Phase > 1) EnterShelter();
             else S.Status = Status.Explore;
@@ -178,8 +179,9 @@ namespace ZombieSurvival.Core
                 }
                 else type = "normal";
             }
+            if (forcedType == null && type == "normal" && (Stage.Name == "モール" || Stage.Name == "空港") && Rand() < 0.3) type = "guard";   // 警備員ゾンビ
             var def = Data.Zombies[type];
-            S.CurrentEnemy = new Enemy { Def = def, Hp = def.Hp };
+            S.CurrentEnemy = new Enemy { Def = def, Hp = def.Hp }; S.FleeBonus = 0;
             string hint = def.ImmuneTo.Count > 0 ? "(銃が効かない！ロケットランチャー以外では倒せない)" : KillHint(def);
             Log($"{(reason != null ? reason + " " : $"【フェーズ {S.Phase}】 ")}{def.Name}と遭遇！ {hint}", LogKind.Danger);
             if (TrapArmed) Log("🪤 設置したトラバサミがある！今なら確実に逃げられる。", LogKind.Success);
@@ -193,7 +195,7 @@ namespace ZombieSurvival.Core
             if (S.Status == Status.Encounter && S.CurrentEnemy.Def.ImmuneTo.Contains(weaponId)) return false;
             return true;
         }
-        public bool NeedsAim(string weaponId) => weaponId != "rocket_launcher" && !(Data.Weapons.TryGetValue(weaponId, out var w) && w.Melee); // ロケランは爆発、バール・素手は殴るので狙わない
+        public bool NeedsAim(string weaponId) => weaponId != "rocket_launcher" && weaponId != "molotov" && !(Data.Weapons.TryGetValue(weaponId, out var w) && w.Melee); // ロケランは爆発、バール・素手は殴るので狙わない
 
         static string ZoneKey(AimZone z) => z == AimZone.Crit ? "crit" : z == AimZone.Head ? "head" : z == AimZone.Miss ? "miss" : "body";
         static string ZonePrefix(AimZone z) => z == AimZone.Crit ? "🎯 ど真ん中ヘッドショット！ " : z == AimZone.Head ? "🎯 ヘッドショット！ " : "";
@@ -205,6 +207,7 @@ namespace ZombieSurvival.Core
         {
             if (zone == AimZone.Miss) return 0;
             if (weaponId == "rocket_launcher") return 999;
+            if (weaponId == "molotov") return d.Id == "titan" ? HitDamage(d, "shotgun", AimZone.Body) : 999;   // 火炎瓶：大群も焼ける。タイタンにはショットガン1発分
             var k = KillsFor(d, weaponId);
             int head = d.Hp / Math.Max(1, k[0]), body = d.Hp / Math.Max(1, k[1]);
             return zone == AimZone.Crit ? head * 2 : zone == AimZone.Head ? head : body;   // ど真ん中は頭2発分
@@ -223,9 +226,10 @@ namespace ZombieSurvival.Core
         }
         static string KillText(int[] k) => k[0] == k[1] ? $"{k[0]}発" : $"頭{k[0]}発・体{k[1]}発";
 
+        int Hit(Enemy e) => DamageTaken(e.Def.Dmg);   // 防弾装備で減らした後のダメージ
         void EnemyCounterAttack(Enemy e)
         {
-            S.Hp -= e.Def.Dmg;
+            S.Hp -= Hit(e);
             if (e.Def.InfPenalty > 0) S.Infection += e.Def.InfPenalty;
             Emit(GameFx.PlayerHurt);
         }
@@ -243,7 +247,7 @@ namespace ZombieSurvival.Core
             if (zone == AimZone.Miss)
             {
                 EnemyCounterAttack(e);
-                Log($"外れた！{e.Def.Name}の反撃で {e.Def.Dmg} ダメージ！", LogKind.Danger);
+                Log($"外れた！{e.Def.Name}の反撃で {Hit(e)} ダメージ！", LogKind.Danger);
                 CheckGameOver(); return;
             }
             e.Hp -= HitDamage(e.Def, weaponId, zone);
@@ -258,14 +262,16 @@ namespace ZombieSurvival.Core
                     else { S.Infection += e.Def.DeathGas; Log($"☣️ 死骸から有毒ガスが噴き出した！汚染度が{e.Def.DeathGas}%上昇！", LogKind.Danger); }
                 }
                 AutoCure();
-                AdvancePhase();
+                OnEnemyKilled(e); S.FleeBonus = 0;
+                if (S.PendingDrop != null && S.Hp > 0) { var drop = S.PendingDrop; S.PendingDrop = null; OfferItems(new[] { F(drop) }, $"{e.Def.Name}が{Data.Items[drop].Name}を身につけていた！"); }
+                else AdvancePhase();
             }
             else
             {
                 Emit(GameFx.EnemyHit);
                 EnemyCounterAttack(e);
                 string left = w.Melee ? $"{w.Name}であと{ShotsLeft(weaponId)}回" : $"{w.Name}であと体{ShotsLeft(weaponId)}発・頭{ShotsLeft(weaponId, AimZone.Head)}発";
-                Log($"{ZonePrefix(zone)}{(w.Melee ? "殴った" : "命中")}！だが{e.Def.Name}はまだ倒れない（{left}）。反撃を受け {e.Def.Dmg} ダメージ！", LogKind.Danger);
+                Log($"{ZonePrefix(zone)}{(w.Melee ? "殴った" : "命中")}！だが{e.Def.Name}はまだ倒れない（{left}）。反撃を受け {Hit(e)} ダメージ！", LogKind.Danger);
             }
             CheckGameOver();
         }
@@ -278,11 +284,12 @@ namespace ZombieSurvival.Core
             if (TrapArmed) { S.TrapArmedStage = -1; Log($"🪤 {e.Def.Name}がトラバサミに足を取られた！", LogKind.Success); }
             S.Hunger -= 5;
             AutoEat();
+            S.FleeBonus = 0;   // 瓶の効果はこのターンだけ
             if (Rand() < chance) { Log($"{e.Def.Name}から無事に逃走に成功した！", LogKind.Success); AdvancePhase(); }
             else
             {
                 EnemyCounterAttack(e);
-                Log($"逃走失敗！背後から攻撃され {e.Def.Dmg} ダメージ！ {e.Def.Name}が再び迫ってくる…！", LogKind.Danger);
+                Log($"逃走失敗！背後から攻撃され {Hit(e)} ダメージ！ {e.Def.Name}が再び迫ってくる…！", LogKind.Danger);
             }
             CheckGameOver();
         }
@@ -290,7 +297,7 @@ namespace ZombieSurvival.Core
         public void UseFlare()
         {
             if (S.Status != Status.Encounter || !S.Has("flare")) return;
-            RemoveOne("flare");
+            RemoveOne("flare"); S.FleeBonus = 0;
             Log("発煙筒を投擲！煙に紛れて100%安全に逃走した！", LogKind.Success);
             AdvancePhase(); CheckGameOver();
         }
@@ -354,7 +361,7 @@ namespace ZombieSurvival.Core
             if (S.FoundItems.Count == 0) AdvancePhase();
         }
         // 見つけた物の1つ目を、カバンに入れずにその場で使う（食料・回復・抗生剤）
-        static readonly HashSet<string> UseNowIds = new HashSet<string> { "bandage", "medkit", "antibiotics", "canned_food", "dog_food", "raw_meat" };
+        static readonly HashSet<string> UseNowIds = new HashSet<string> { "bandage", "medkit", "antibiotics", "canned_food", "dog_food", "raw_meat", "cooked_meat" };
         public bool CanUseFoundNow => S.Status == Status.ItemFound && S.FoundItems.Count > 0 && UseNowIds.Contains(S.FoundItems[0].Id);
         public bool IsDeadlyToUseFound => CanUseFoundNow && S.FoundItems[0].Id == "raw_meat" && S.Hp - 30 <= 0;
         public void UseFoundItem()
@@ -437,7 +444,7 @@ namespace ZombieSurvival.Core
                 return true;
             }
             if (!FindSpot(d.W, d.H, out int fx, out int fy, out int fw, out int fh)) return false;
-            S.Bag.Add(new InvItem { InstanceId = S.NextInstanceId++, Id = id, X = fx, Y = fy, W = fw, H = fh, Uses = d.Uses });
+            S.Bag.Add(new InvItem { InstanceId = S.NextInstanceId++, Id = id, X = fx, Y = fy, W = fw, H = fh, Uses = d.Uses, Charge = d.Charge });
             return true;
         }
 
@@ -632,7 +639,7 @@ namespace ZombieSurvival.Core
             if (S.Status == Status.GameOver || S.Status == Status.Clear || !S.Bag.Contains(it)) return false; // ストレージの中身は使えない
             switch (it.Id)
             {
-                case "bandage": case "medkit": case "antibiotics": case "canned_food": case "dog_food": case "raw_meat": return true;
+                case "bandage": case "medkit": case "antibiotics": case "canned_food": case "dog_food": case "raw_meat": case "cooked_meat": return true;
                 case "bear_trap": return S.Status != Status.Encounter && S.Status != Status.Boss && !TrapArmed;
                 case "guard_key": return IsLockedDown;
                 default: return false;
@@ -667,6 +674,7 @@ namespace ZombieSurvival.Core
         {
             if (id == "canned_food") { S.Hunger = Math.Min(S.MaxHunger, S.Hunger + 40); Log($"{prefix}缶詰を食べた。空腹度が40回復。", LogKind.Success); }
             else if (id == "dog_food") { S.Hunger = Math.Min(S.MaxHunger, S.Hunger + 25); S.Infection = Math.Min(100, S.Infection + 5); Log($"{prefix}ドッグフードを食べた。空腹+25、汚染度+5%。", LogKind.Warning); }
+            else if (id == "cooked_meat") { S.Hunger = Math.Min(S.MaxHunger, S.Hunger + 70); Log($"{prefix}焼いた肉を食べた。空腹度が70回復。", LogKind.Success); }
             else if (id == "raw_meat") { S.Hunger = Math.Min(S.MaxHunger, S.Hunger + 70); S.Hp -= 30; Log($"{prefix}生肉を食らった！空腹度が70回復するも、食中毒でHP-30ダメージ。", LogKind.Danger); }
         }
 
@@ -698,6 +706,7 @@ namespace ZombieSurvival.Core
             S.Hp = Math.Min(S.MaxHp, S.Hp + Data.ShelterHpHeal);
             Log($"【拠点到着】 セーフルームに無事到達！ HPが{Data.ShelterHpHeal}回復した。（空腹度・汚染度は回復しない）", LogKind.Success);
             RollShop();
+            QuestOnShelter();
             Emit(GameFx.Shelter);
         }
         // テスト用：次のセーフルームまで飛ぶ（Unity エディタの F9 からだけ呼ぶ）
@@ -731,9 +740,10 @@ namespace ZombieSurvival.Core
         public int? SellPrice(InvItem it)
         {
             if (!Data.SellBase.TryGetValue(it.Id, out var b)) return null;
-            if (Data.SellOverride.TryGetValue(it.Id, out var o)) return o;
-            int unit = (int)Math.Floor(b * 2 * Data.SellRate);
-            return it.Id == "ammo" ? unit * it.Count : unit;
+            int unit = Data.SellOverride.TryGetValue(it.Id, out var o) ? o : (int)Math.Floor(b * 2 * Data.SellRate);
+            if (Data.Items[it.Id].Stackable) return unit * it.Count;   // 弾薬・鉄屑・布は数の分
+            if (it.Id == "car_battery") return (int)Math.Round(unit * it.Charge / 100.0);   // 残りが減るほど安くなる
+            return unit;
         }
         public bool Buy(string id)
         {
@@ -813,6 +823,11 @@ namespace ZombieSurvival.Core
         {
             if (S.Status != Status.Boss) return;
             if (itemId == "flare" && S.Has("flare")) { RemoveOne("flare"); Log($"🏮 発煙筒の煙に隠れ、ホルゼインの「{S.Boss.NextAttack.Name}」を完全に回避した！", LogKind.Success); }
+            else if (itemId == "stun_gun" && HasStunCharge)
+            {
+                var st = S.Bag.First(i => i.Id == "stun_gun" && i.Uses > 0); st.Uses--;
+                Log($"⚡ スタンガンでホルゼインをしびれさせ、「{S.Boss.NextAttack.Name}」を完全に回避した！（残り{st.Uses}回）", LogKind.Success);
+            }
             else if (itemId == "extinguisher" && S.Has("extinguisher"))
             {
                 var ext = S.Bag.First(i => i.Id == "extinguisher"); ext.Uses--;
@@ -826,7 +841,7 @@ namespace ZombieSurvival.Core
         void ApplyBossAttack()
         {
             var a = S.Boss.NextAttack;
-            if (a.Id == "rush") { S.Hp -= 30; Log("ホルゼインの突進！ 30 ダメージ！", LogKind.Danger); }
+            if (a.Id == "rush") { int d = DamageTaken(30); S.Hp -= d; Log($"ホルゼインの突進！ {d} ダメージ！", LogKind.Danger); }
             else if (a.Id == "explode") { S.Infection += 30; Log("ホルゼインが爆発的に体液を撒き散らした！ 汚染度+30！", LogKind.Danger); AutoCure(); }
             else { S.Hunger -= 30; Log("ホルゼインの叫び声で体力を奪われた！ 空腹度-30！", LogKind.Danger); AutoEat(); }
             Emit(GameFx.PlayerHurt);

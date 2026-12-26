@@ -40,7 +40,8 @@ namespace ZombieSurvival.UnityView
         string itemKey;
         Sfx sfx;
         Text phaseText, goldText, statText, logText, toastText, resultTitle, resultBody;
-        GameObject logRoot, weaponRoot;   // セーフルームの部屋では隠す（物をクリックしやすく）
+        GameObject logRoot, weaponRoot;
+        Text questHud;   // セーフルームの部屋では隠す（物をクリックしやすく）
         Button useNowBtn;
         RectTransform hpFill, hungerFill, infFill;
         Text hpText, hungerText, infText;
@@ -258,6 +259,10 @@ namespace ZombieSurvival.UnityView
             Icon(money.transform, "icon_coin", "G", 18, 10, 44, UIKit.Yellow);
             goldText = UIKit.Shadow(UIKit.Label(money.transform, "", 38, UIKit.Yellow, TextAnchor.MiddleRight));
             UIKit.Place(goldText.rectTransform, 70, 0, 252, 64);
+            // お金の下：受けている依頼
+            questHud = UIKit.Shadow(UIKit.Label(gameScreen, "", 22, UIKit.Hex("#fde68a"), TextAnchor.UpperRight));
+            UIKit.Place(questHud.rectTransform, 1376, 96, 520, 60);
+            questHud.raycastTarget = false;
 
             // 右下：武器と弾
             var wp = HudPanel(gameScreen, "Weapon", 1556, 960, 340, 92);
@@ -310,6 +315,10 @@ namespace ZombieSurvival.UnityView
             safeRoom.Add("ストレージ", 0.68f, 0.56f, 0.92f, 0.905f, () => { shelterMode = 2; AfterAction(); }, "crates");
             mapPanel = UIKit.Place(UIKit.Rect("Map", gameScreen), 260, 150, 1400, 700);
             mapPanel.gameObject.SetActive(false);
+            benchPanel = UIKit.Place(UIKit.Rect("Workbench", gameScreen), 680, 130, 1216, 740);
+            benchPanel.gameObject.SetActive(false);
+            boardPanel = UIKit.Place(UIKit.Rect("Board", gameScreen), 460, 150, 1000, 680);
+            boardPanel.gameObject.SetActive(false);
 
             // 見つけたアイテム：真ん中の箱で「取る／捨てる」
             var ib = UIKit.Panel(gameScreen, "ItemBox", new Color(0.04f, 0.03f, 0.06f, 0.95f));
@@ -473,7 +482,7 @@ namespace ZombieSurvival.UnityView
                 if (!valid) Aimer = null;
                 else
                 {
-                    Aimer.Update(Time.deltaTime, view.BodyBox, Engine.AimSpeed, data.AimNearHead);
+                    Aimer.Update(Time.deltaTime, view.BodyBox, Engine.AimSpeedFor(Aimer.Weapon), Engine.AimNearHeadFor(Aimer.Weapon));   // 強化した銃ほどゆっくり・ぶれにくい
                     if (FirePressed()) FireAim();
                 }
             }
@@ -617,6 +626,125 @@ namespace ZombieSurvival.UnityView
             UIKit.Place(tip.rectTransform, 700, 650, 640, 30);
         }
         Text mapInfo;
+        // ===== 作業台（合成・分解・修理・強化） =====
+        RectTransform benchPanel, boardPanel; int benchTab; string benchKey, boardKey;
+        static readonly string[] BenchTabs = { "合成", "分解", "修理", "強化" };
+        string InvKey() => string.Join(";", Engine.S.Bag.Concat(Engine.S.Storage).Select(i => $"{i.InstanceId},{i.Count},{i.Uses},{i.Level},{i.Charge}")) + "|" + Engine.S.Gold;
+        string BenchKey() => benchTab + "|" + InvKey();
+        string BoardKey() => (Engine.S.Quest == null ? "-" : Engine.S.Quest.Id + Engine.S.Quest.Progress) + "|" + string.Join(",", Engine.S.QuestOffers.Select(q => q.Id)) + "|" + InvKey();
+        string N(string id) => data.Items[id].Name;
+        Text PanelBase(RectTransform panel, string title, Color paper, Color ink, float w, float h)
+        {
+            UIKit.Clear(panel);
+            var bg = UIKit.Panel(panel, "Paper", paper, false); UIKit.Fill(bg.rectTransform);
+            var ol = bg.gameObject.AddComponent<Outline>(); ol.effectColor = UIKit.Hex("#5b4a2e"); ol.effectDistance = new Vector2(5, -5);
+            var t = UIKit.Label(panel, title, 36, ink, TextAnchor.MiddleCenter); UIKit.Place(t.rectTransform, 0, 12, w, 50);
+            return t;
+        }
+        void Row(RectTransform panel, float y, float w, string text, string btn, Color btnColor, bool enabled, Action onClick, Color ink)
+        {
+            var row = UIKit.Panel(panel, "Row", new Color(0, 0, 0, 0.06f), false);
+            UIKit.Place(row.rectTransform, 30, y, w - 60, 66);
+            var l = UIKit.Label(panel, text, 23, enabled ? ink : new Color(ink.r, ink.g, ink.b, 0.45f), TextAnchor.MiddleLeft);
+            UIKit.Place(l.rectTransform, 48, y, w - 300, 66);
+            var b = UIKit.Button(panel, btn, btnColor, () => { onClick(); AfterAction(); }, 24);
+            UIKit.Place(b.GetComponent<RectTransform>(), w - 250, y + 8, 200, 50);
+            b.interactable = enabled;
+        }
+        void BuildBench()
+        {
+            benchKey = BenchKey();
+            var ink = UIKit.Hex("#e7e5e4"); const float W = 1216;
+            PanelBase(benchPanel, "作業台", UIKit.Hex("#292524"), ink, W, 740);
+            for (int i = 0; i < 4; i++)
+            {
+                int ti = i;
+                var tb = UIKit.Button(benchPanel, BenchTabs[i], i == benchTab ? UIKit.Amber : UIKit.Slate, () => { benchTab = ti; benchKey = null; AfterAction(); }, 24);
+                UIKit.Place(tb.GetComponent<RectTransform>(), 30 + i * 200, 72, 190, 52);
+            }
+            var note = UIKit.Label(benchPanel, $"カバンとストレージの両方の材料が使えます　鉄屑 {Engine.Have("scrap")}　布 {Engine.Have("cloth")}", 20, UIKit.Hex("#a8a29e"), TextAnchor.MiddleRight);
+            UIKit.Place(note.rectTransform, 830, 72, 356, 52); note.fontSize = 18;
+            float y = 140; int rows = 0;
+            Func<bool> full = () => rows >= 8;
+            if (benchTab == 0)
+                foreach (var r in GameEngine.Recipes)
+                {
+                    if (full()) break;
+                    string ins = string.Join("・", r.Inputs.Select(kv => $"{N(kv.Key)}{kv.Value}（{Engine.Have(kv.Key)}）"));
+                    var rr = r;
+                    Row(benchPanel, y, W, $"{N(r.Result)} ← {ins}" + (r.Tool != null ? $"　道具：{N(r.Tool)}{(Engine.Have(r.Tool) > 0 ? "あり" : "なし")}" : ""), "作る", UIKit.Green, Engine.CanCraft(r), () => Engine.Craft(rr), ink);
+                    y += 74; rows++;
+                }
+            else if (benchTab == 1)
+            {
+                foreach (var it in Engine.S.Bag.Concat(Engine.S.Storage).Where(i => GameEngine.Dismantle.ContainsKey(i.Id)).ToList())
+                {
+                    if (full()) break;
+                    var got = GameEngine.Dismantle[it.Id]; var ii = it;
+                    Row(benchPanel, y, W, $"{N(it.Id)}{(it.Level > 1 ? " LV" + it.Level : "")}{(Engine.S.Storage.Contains(it) ? "（ストレージ）" : "")} → {N(got.Key)}×{got.Value}" + (it.Level > 1 ? "＋強化分" : ""), "分解", UIKit.Red, true, () => Engine.DismantleItem(ii), ink);
+                    y += 74; rows++;
+                }
+                if (rows == 0) Row(benchPanel, y, W, "分解できる物がない（ハンドガン・ショットガン・トラバサミ・懐中電灯・ライター・小型カメラ・包帯）", "分解", UIKit.Red, false, () => { }, ink);
+            }
+            else if (benchTab == 2)
+            {
+                var bat = Engine.S.Bag.Concat(Engine.S.Storage).Where(i => i.Id == "car_battery").Select(i => i.Charge + "%");
+                var bl = UIKit.Label(benchPanel, "車のバッテリー：" + (bat.Any() ? string.Join("・", bat) : "なし") + $"（修理1回で{GameEngine.BatteryPerRepair}%使う）", 22, UIKit.Hex("#fde68a"), TextAnchor.MiddleLeft);
+                UIKit.Place(bl.rectTransform, 40, 132, 1200, 40); y = 180;
+                foreach (var it in Engine.S.Bag.Concat(Engine.S.Storage).Where(i => i.Id == "stun_gun" || i.Id == "flashlight").ToList())
+                {
+                    if (full()) break;
+                    var ii = it;
+                    string txt = it.Id == "stun_gun" ? $"スタンガン　残り{it.Uses}/{data.Items["stun_gun"].Uses}回 → 1回分充電" : $"懐中電灯　{it.Charge}% → +10%";
+                    Row(benchPanel, y, W, txt, "修理", UIKit.Blue, Engine.CanRepair(it), () => Engine.Repair(ii), ink);
+                    y += 74; rows++;
+                }
+                if (rows == 0) Row(benchPanel, y, W, "修理できる物がない（スタンガン・懐中電灯）", "修理", UIKit.Blue, false, () => { }, ink);
+            }
+            else
+            {
+                foreach (var it in Engine.S.Bag.Concat(Engine.S.Storage).Where(i => i.Id == "handgun" || i.Id == "shotgun" || i.Id == "armor").ToList())
+                {
+                    if (full()) break;
+                    var u = Engine.NextUpgrade(it); var ii = it;
+                    if (u == null) Row(benchPanel, y, W, $"{N(it.Id)} LV{it.Level}（最大）", "強化", UIKit.Purple, false, () => { }, ink);
+                    else Row(benchPanel, y, W, $"{N(it.Id)} LV{it.Level}→LV{u.ToLevel}：鉄屑{u.Scrap}（{Engine.Have("scrap")}）　{u.Effect}", "強化", UIKit.Purple, Engine.CanUpgrade(it), () => Engine.UpgradeItem(ii), ink);
+                    y += 74; rows++;
+                }
+                if (rows == 0) Row(benchPanel, y, W, "強化できる物がない（ハンドガン・ショットガン・防弾装備）", "強化", UIKit.Purple, false, () => { }, ink);
+            }
+        }
+
+        // ===== 依頼の掲示板 =====
+        void BuildBoard()
+        {
+            boardKey = BoardKey();
+            var S = Engine.S; var ink = UIKit.Hex("#3b2f1e"); const float W = 1000;
+            PanelBase(boardPanel, "依頼の掲示板", UIKit.Hex("#c8a676"), ink, W, 680);
+            float y = 80;
+            var h1 = UIKit.Label(boardPanel, "受けている依頼", 26, UIKit.Hex("#7c2d12"), TextAnchor.MiddleLeft); UIKit.Place(h1.rectTransform, 40, y, 600, 40); y += 44;
+            var q = S.Quest;
+            if (q == null) { var l = UIKit.Label(boardPanel, "（なし）", 23, ink, TextAnchor.MiddleLeft); UIKit.Place(l.rectTransform, 48, y, 600, 50); y += 60; }
+            else
+            {
+                string prog = q.Kind == "deliver" ? (q.Done ? "届けた" : $"持っている数 {Engine.Have(q.Target)}/{q.Need}") : q.Kind == "hp" ? (q.Done ? "達成" : "次のセーフルームでHP60以上なら達成") : $"{q.Progress}/{q.Need}";
+                if (q.Done) Row(boardPanel, y, W, $"{q.Title}（達成！）　報酬：{q.RewardText(data)}", "報酬をもらう", UIKit.Green, true, () => Engine.ClaimQuest(), ink);
+                else if (q.Kind == "deliver") Row(boardPanel, y, W, $"{q.Title}（{prog}）　報酬：{q.RewardText(data)}", "届ける", UIKit.Blue, Engine.CanDeliver, () => Engine.Deliver(), ink);
+                else Row(boardPanel, y, W, $"{q.Title}（{prog}）　報酬：{q.RewardText(data)}", "あきらめる", UIKit.Slate, true, () => Engine.AbandonQuest(), ink);
+                y += 74;
+            }
+            y += 16;
+            var h2 = UIKit.Label(boardPanel, "新しい依頼（受けられるのは1つずつ）", 26, UIKit.Hex("#7c2d12"), TextAnchor.MiddleLeft); UIKit.Place(h2.rectTransform, 40, y, 800, 40); y += 44;
+            foreach (var o in S.QuestOffers.ToList())
+            {
+                var oo = o;
+                Row(boardPanel, y, W, $"{o.Title}　報酬：{o.RewardText(data)}", "受ける", UIKit.Amber, q == null || q.Done, () => Engine.AcceptQuest(oo), ink);
+                y += 74;
+            }
+            if (S.QuestOffers.Count == 0) { var l = UIKit.Label(boardPanel, "（今は新しい依頼がない）", 23, ink, TextAnchor.MiddleLeft); UIKit.Place(l.rectTransform, 48, y, 600, 50); }
+            var tip = UIKit.Label(boardPanel, "倒す依頼は出発してから数えます。達成したら、次のセーフルームのこの掲示板で報酬を受け取れます。", 19, UIKit.Hex("#5b4a2e"), TextAnchor.MiddleLeft);
+            UIKit.Place(tip.rectTransform, 40, 620, 920, 40);
+        }
         string StageInfo(int i, int next)
         {
             var st = data.Stages[i];
@@ -682,6 +810,8 @@ namespace ZombieSurvival.UnityView
             hungerText.text = $"{Mathf.RoundToInt(100f * S.Hunger / S.MaxHunger)}%";
             hungerFill.anchorMax = new Vector2(Mathf.Clamp01(S.Hunger / (float)S.MaxHunger), 1);
             goldText.text = $"{S.Gold:N0} G";
+            var qq = S.Quest;
+            questHud.text = qq == null || S.Status == Status.Shelter ? "" : $"依頼：{qq.Title}" + (qq.Done ? "（達成！）" : qq.Kind == "kill" ? $"（{qq.Progress}/{qq.Need}）" : "");
             enemyText.text = view.TopLine();
 
             // 右下：今構えている武器と弾の数
@@ -706,7 +836,7 @@ namespace ZombieSurvival.UnityView
             if (KeyTab()) bagOpen = !bagOpen;
             if (KeyQE(out int dir)) CycleWeapon(dir);   // Q / E で持ち替え
             // セーフルームの部屋でも Tab／ボタンでカバンを開ける
-            bagRoot.gameObject.SetActive(bagOpen || (S.Status == Status.Shelter && (shelterMode == 1 || shelterMode == 2)));   // 自販機・ストレージの時に出す
+            bagRoot.gameObject.SetActive(bagOpen || (S.Status == Status.Shelter && (shelterMode == 1 || shelterMode == 2 || shelterMode == 4)));   // 自販機・ストレージの時に出す
             fx.Focus = S.Status == Status.Choice;        // 選択肢の間はまわりを暗く
             fx.HoldShutter = S.Status == Status.Choice;  // シャッターは選んでいる間は下りたまま
             if (S.Status != Status.Shelter) shelterMode = 0;   // セーフルームを出たら部屋に戻しておく
@@ -715,6 +845,11 @@ namespace ZombieSurvival.UnityView
             bool inRoom = S.Status == Status.Shelter && walkUntil < 0;
             if (logRoot.activeSelf == inRoom) logRoot.SetActive(!inRoom);
             if (weaponRoot.activeSelf == inRoom) weaponRoot.SetActive(!inRoom);
+            bool wantBench = S.Status == Status.Shelter && shelterMode == 4, wantBoard = S.Status == Status.Shelter && shelterMode == 5;
+            if (benchPanel.gameObject.activeSelf != wantBench) benchPanel.gameObject.SetActive(wantBench);
+            if (wantBench && benchKey != BenchKey()) BuildBench();
+            if (boardPanel.gameObject.activeSelf != wantBoard) boardPanel.gameObject.SetActive(wantBoard);
+            if (wantBoard && boardKey != BoardKey()) BuildBoard();
             if (mapPanel.gameObject.activeSelf != (S.Status == Status.Shelter && shelterMode == 3)) { mapPanel.gameObject.SetActive(S.Status == Status.Shelter && shelterMode == 3); if (shelterMode == 3) BuildMap(); }
             storage.gameObject.SetActive(inStorage);
             bag.TransferMode = inStorage; storage.TransferMode = inStorage;
@@ -866,8 +1001,11 @@ namespace ZombieSurvival.UnityView
                         else if (Engine.CanUseWeapon(w) && data.Weapons[w].Melee) Add($"{data.Weapons[w].Name}で殴る（あと{Engine.ShotsLeft(w)}回）", UIKit.Red, () => ChooseWeapon(w, false));
                         else if (Engine.CanUseWeapon(w)) Add($"{data.Weapons[w].Name}で戦う" + (data.Weapons[w].UsesAmmo ? $"（弾{S.AmmoCount}）" : ""), UIKit.Red, () => ChooseWeapon(w, false));
                         else { Add($"{data.Weapons[w].Name}：" + (S.CurrentEnemy.Def.ImmuneTo.Contains(w) ? "効かない" : "弾がない"), UIKit.Red, () => { }, false); if (!WeaponOrder.Any(Engine.CanUseWeapon) && Engine.CanUseWeapon("fist")) Add($"素手で殴る（あと{Engine.ShotsLeft("fist")}回）", UIKit.Hex("#7f1d1d"), () => Engine.Fight("fist")); }
+                        if (S.Has("molotov")) Add(S.CurrentEnemy.Type == "titan" ? "火炎瓶を投げる（ショットガン1発分）" : "火炎瓶を投げる（焼き払う）", UIKit.Hex("#c2410c"), () => Engine.Fight("molotov", AimZone.Body), Engine.CanUseWeapon("molotov"));
                         if (S.Has("flare")) Add("発煙筒で逃げる(100%)", UIKit.Amber, Engine.UseFlare);
                         if (S.Has("extinguisher")) Add("消火器で逃げる(100%)", UIKit.Amber, Engine.UseExtinguisher);
+                        if (Engine.HasStunCharge) Add($"スタンガンで逃げる(100%・残り{S.Bag.First(i => i.Id == "stun_gun" && i.Uses > 0).Uses})", UIKit.Amber, Engine.UseStunGun);
+                        if (S.Has("bottle")) Add(S.FleeBonus > 0 ? "瓶を投げた（回避+20%）" : "瓶を投げる（このターン回避+20%）", UIKit.Hex("#0f766e"), Engine.ThrowBottle, Engine.CanThrowBottle);
                         Add($"逃げる({Mathf.RoundToInt((float)Engine.FleeChance * 100)}%)", UIKit.Slate, Engine.Flee);
                         break;
                     }
@@ -883,7 +1021,7 @@ namespace ZombieSurvival.UnityView
                     break;
                 case Status.Shelter:
                     if (shelterMode == 0) { Add("出発する", UIKit.Blue, () => WalkThen(Engine.LeaveShelter)); break; }   // 部屋：物をクリック
-                    if (shelterMode != 1) { Add("部屋に戻る", UIKit.Slate, () => { shelterMode = 0; AfterAction(); }); break; }   // ストレージ・地図
+                    if (shelterMode != 1) { Add("部屋に戻る", UIKit.Slate, () => { shelterMode = 0; AfterAction(); }); break; }   // ストレージ・地図・作業台・掲示板
                     foreach (var id in Engine.ShopStock)
                     {
                         var iid = id; bool sold = Engine.ShopSold.Contains(id);
@@ -900,6 +1038,8 @@ namespace ZombieSurvival.UnityView
                         if (w != null) Add($"{data.Weapons[w].Name}で攻撃（{data.Boss.WeaponDamage[w]}ダメージ）" + (Engine.CanBossWeapon(w) ? "" : "：弾がない"), UIKit.Red, () => ChooseWeapon(w, true), Engine.CanBossWeapon(w));
                         if (S.Has("flare")) Add("発煙筒で回避", UIKit.Amber, () => Engine.BossEvade("flare"));
                         if (S.Has("extinguisher")) Add("消火器で回避", UIKit.Amber, () => Engine.BossEvade("extinguisher"));
+                        if (Engine.HasStunCharge) Add("スタンガンで回避", UIKit.Amber, () => Engine.BossEvade("stun_gun"));
+                        if (S.Has("molotov")) Add($"火炎瓶を投げる（{data.Boss.WeaponDamage["molotov"]}ダメージ）", UIKit.Hex("#c2410c"), () => Engine.BossAttack("molotov", AimZone.Body));
                         if (!any && !S.Has("flare") && !S.Has("extinguisher")) Add($"素手で殴る（{data.Boss.WeaponDamage["fist"]}ダメージ）", UIKit.Hex("#7f1d1d"), () => Engine.BossAttack("fist"));
                         break;
                     }
@@ -914,7 +1054,7 @@ namespace ZombieSurvival.UnityView
                 if (boss) Engine.BossAttack(weapon, AimZone.Body); else Engine.Fight(weapon, AimZone.Body);
                 return;
             }
-            Aimer = new Aimer(weapon, boss, aimRng);
+            Aimer = new Aimer(weapon, boss, aimRng) { Steady = Engine.AimSteadyFor(weapon) };
         }
 
         public void FireAim()
