@@ -10,12 +10,12 @@ public class ClearBot : SmartBot {
   public Dictionary<string, double> K = new Dictionary<string, double>(Defaults);
   public static readonly Dictionary<string, double> Defaults = new Dictionary<string, double> {
     {"costHp", 1.0}, {"lowHpFear", 40}, {"costAmmo", 3.0}, {"costRocket", 45}, {"costInf", 0.9}, {"costHunger", 0.35}, {"costFlare", 25},
-    {"deathPenalty", 400}, {"gold", 1.0}, {"meleeBias", 0},
-    {"food0", 2}, {"food4", 3}, {"food7", 6}, {"food8", 7},
+    {"deathPenalty", 400}, {"gold", 1.0}, {"meleeBias", -6},
+    {"food0", 2}, {"food4", 5}, {"food7", 6}, {"food8", 7},
     {"ammo4", 10}, {"ammo6", 15}, {"ammo8", 18},
     {"anti_mask", 1}, {"anti_nomask", 4}, {"medkit6", 2}, {"flare6", 2},
-    {"healBandage", 60}, {"healMedkit", 44}, {"antiAt", 31},
-    {"bossHeal", 30}, {"preBossHp", 70}, {"wGun", 1.0}, {"wHeal", 1.0}, {"wFood", 1.0}, {"wCrowbar", 6}, {"meatKeep", 2}, {"costMolotov", 18}, {"costStun", 14}, {"wNew", 6}, {"scrapVal", 5}, {"armorBuy", 3}, {"breakForScrap", 1}, {"scrapBuy", 0},
+    {"healBandage", 75}, {"healMedkit", 44}, {"antiAt", 31},
+    {"bossHeal", 30}, {"preBossHp", 70}, {"wGun", 1.0}, {"wHeal", 1.0}, {"wFood", 1.0}, {"wCrowbar", 6}, {"meatKeep", 2}, {"costMolotov", 18}, {"costStun", 14}, {"wNew", 6}, {"scrapVal", 5}, {"fleeBias", 8}, {"maskAfter", 1}, {"crowVal", 0}, {"healKeep", 0}, {"armorBuy", 3}, {"breakForScrap", 1}, {"scrapBuy", 0},
   };
   public ClearBot(Dictionary<string, double> k = null) : base() { if (k != null) K = new Dictionary<string, double>(k); SyncP(); }
   void SyncP() { P = (double[])P.Clone(); P[0] = K["healBandage"]; P[1] = K["healMedkit"]; P[2] = K["antiAt"]; }
@@ -45,7 +45,9 @@ public class ClearBot : SmartBot {
 
   public override double Val(GameEngine g, string id) {
     var S = g.S; bool gun = S.Has("handgun") || S.Has("shotgun");
-    if (id == "crowbar") return S.Bag.Count(i => i.Id == "crowbar") > 1 ? 1 : (gun ? 8 : 13);
+    if (id == "crowbar") return S.Bag.Count(i => i.Id == "crowbar") > 1 ? 1 : (gun ? 8 : 13) + K["crowVal"];
+    if (id == "gas_mask" && K["maskAfter"] > 0 && S.StageIndex >= 5) return 2;   // 病院を過ぎたらガスマスクは手放す
+    if ((id == "medkit" || id == "bandage") && K["healKeep"] > 0) return base.Val(g, id) + K["healKeep"];
     // 同じ銃を2つ持っても意味がない（売ってお金にする）
     if (id == "handgun" && (S.Has("shotgun") || S.Bag.Count(i => i.Id == "handgun") > 1)) return 1;
     if (id == "shotgun" && S.Bag.Count(i => i.Id == "shotgun") > 1) return 1;
@@ -103,7 +105,7 @@ public class ClearBot : SmartBot {
     if (opt == "extinguisher") return K["costFlare"] * 0.8;
     if (opt == "flee") {
       double p = Math.Max(0.01, Math.Min(1, g.FleeChance + (g.CanThrowBottle ? 0.2 : 0))); double fails = (1 - p) / p;
-      return fails * (d.Dmg * hpc + inf * K["costInf"]) + (1 / p) * 5 * K["costHunger"] + DeathProbFlee(g) * K["deathPenalty"] + d.Reward * K["gold"] * 0.5;
+      return fails * (g.DamageTaken(d.Dmg) * hpc + inf * K["costInf"]) + (1 / p) * 5 * K["costHunger"] + DeathProbFlee(g) * K["deathPenalty"] + d.Reward * K["gold"] * 0.5 + K["fleeBias"];
     }
     FightStats(g, opt, out double turns, out int worst);
     double counters = turns - 1;
