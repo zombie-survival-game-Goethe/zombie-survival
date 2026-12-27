@@ -111,6 +111,56 @@ namespace ZombieSurvival.UnityView
         public void ShowShot(AimZone zone, double x, double y) { shotAt = Time.time; shotZone = zone; shotPos = new Vector2((float)x, (float)y); }
         // 「先へ進む」を押した：dur 秒だけ前へ歩く（ゆっくり歩き出して、止まる）
         public void StartWalk(float dur) { walkStart = Time.time; walkEnd = Time.time + dur; }
+
+        // ===== セーフルームの扉を開けて外に出る演出 =====
+        // 扉に向かって近づきながら、扉の真ん中から外の光が広がり、画面が白くなったら外へ
+        float doorStart = -1, whiteStart = -1; const float DoorDur = 1.6f;
+        Rect doorArea; System.Action doorDone; RawImage doorLight; Image whiteOut;
+        public bool DoorOpening => doorStart > 0;
+        public void StartDoorExit(Rect door, System.Action done)
+        {
+            if (doorLight == null)
+            {
+                doorLight = UIKit.Picture(bg.rectTransform, null, "DoorLight"); doorLight.raycastTarget = false;
+                whiteOut = UIKit.Panel(transform, "WhiteOut", new Color(1, 0.97f, 0.88f, 0), false); UIKit.Fill(whiteOut.rectTransform); whiteOut.raycastTarget = false;
+            }
+            doorArea = door; doorDone = done; doorStart = Time.time; whiteStart = -1;
+            whiteOut.transform.SetAsLastSibling();
+        }
+        void UpdateDoor(float now)
+        {
+            if (doorLight == null) return;
+            if (doorStart > 0)
+            {
+                float t = Mathf.Clamp01((now - doorStart) / DoorDur), e = t * t * (3 - 2 * t);
+                // 扉の真ん中に向かって近づく
+                var c = new Vector2(doorArea.center.x, 1 - doorArea.center.y);
+                bg.rectTransform.pivot = Vector2.Lerp(new Vector2(0.5f, VanishY), c, Mathf.Clamp01(t * 2));
+                bg.rectTransform.localScale = Vector3.one * (1 + WalkZoom) * (1 + 1.8f * e);
+                bgNew.color = new Color(1, 1, 1, 0);
+                // 扉が真ん中から開いて、外の光がもれる
+                float open = Mathf.Clamp01((t - 0.12f) / 0.45f);
+                float half = doorArea.width / 2 * open;
+                var r = doorLight.rectTransform;
+                r.anchorMin = new Vector2(doorArea.center.x - half, 1 - doorArea.yMax); r.anchorMax = new Vector2(doorArea.center.x + half, 1 - doorArea.yMin);
+                r.offsetMin = r.offsetMax = Vector2.zero;
+                doorLight.color = new Color(1, 0.96f, 0.82f, open > 0 ? 0.95f : 0);
+                whiteOut.color = new Color(1, 0.97f, 0.88f, Mathf.Clamp01((t - 0.62f) / 0.38f));
+                if (t >= 1)
+                {
+                    doorStart = -1; whiteStart = now;
+                    doorLight.color = new Color(1, 1, 1, 0);
+                    bg.rectTransform.pivot = new Vector2(0.5f, VanishY);
+                    var d = doorDone; doorDone = null; d?.Invoke();
+                }
+            }
+            else if (whiteStart > 0)
+            {
+                float a = 1 - Mathf.Clamp01((now - whiteStart) / 0.6f);   // 外の景色が白い光の中から見えてくる
+                whiteOut.color = new Color(1, 0.97f, 0.88f, a);
+                if (a <= 0) whiteStart = -1;
+            }
+        }
         public bool Walking => Time.time < walkEnd;
         public RectTransform BgRect => bg.rectTransform;   // セーフルームの押せる場所は背景の絵に重ねる
         public void Jolt(float pow, float dur = 0.35f) { joltAt = Time.time; joltPow = pow; joltDur = dur; }
@@ -158,6 +208,7 @@ namespace ZombieSurvival.UnityView
                                   : new Vector2(0, Mathf.Sin(now * 1.3f) * 4); // 立ち止まっている時は息づかいだけ
             bg.rectTransform.anchoredPosition = bob; bgNew.rectTransform.anchoredPosition = bob;
             walkBob = bob;
+            UpdateDoor(now);
 
             // 敵
             bool boss = S.Status == Status.Boss;

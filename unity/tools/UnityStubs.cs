@@ -1,6 +1,6 @@
 // テスト用：このパソコンでコンパイルを確かめるためだけの、Unity の部品の「形だけ」の代用品
 using System;
-namespace UnityEngine { public struct Rect { public static Rect MinMaxRect(float a,float b,float c,float d)=>default(Rect); }
+namespace UnityEngine { public struct Rect { public static Rect MinMaxRect(float a,float b,float c,float d)=>default(Rect); public float xMin,yMin,xMax,yMax,width,height; public Vector2 center; }
   public class Object { public string name; public static void Destroy(Object o){} public static T FindAnyObjectByType<T>() where T:Object=>null; public static implicit operator bool(Object o)=>o!=null; }
   public class Component : Object { public Transform transform=>null; public GameObject gameObject=>null; public T GetComponent<T>()=>default(T); public T GetComponentInChildren<T>()=>default(T); public T GetComponentInParent<T>()=>default(T); public T[] GetComponentsInChildren<T>()=>null; }
   public class Behaviour : Component { public bool enabled; }

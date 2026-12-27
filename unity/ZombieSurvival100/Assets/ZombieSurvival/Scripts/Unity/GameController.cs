@@ -310,7 +310,7 @@ namespace ZombieSurvival.UnityView
             safeRoom = SafeRoomView.Create(view.BgRect, gameScreen);
             safeRoom.transform.SetSiblingIndex(view.transform.GetSiblingIndex() + 1);   // 背景のすぐ上（HUDやボタンより下）
             safeRoom.Add("自動販売機（ショップ）", 0.064f, 0.29f, 0.277f, 0.89f, () => { shelterMode = 1; AfterAction(); }, "vending");
-            safeRoom.Add("出発する", 0.413f, 0.306f, 0.589f, 0.71f, () => WalkThen(Engine.LeaveShelter), "door");
+            safeRoom.Add("出発する", DoorArea.xMin, DoorArea.yMin, DoorArea.xMax, DoorArea.yMax, LeaveByDoor, "door");
             safeRoom.Add("地図", 0.773f, 0.198f, 0.946f, 0.547f, () => { shelterMode = 3; AfterAction(); }, "map");
             safeRoom.Add("ストレージ", 0.68f, 0.56f, 0.92f, 0.905f, () => { shelterMode = 2; AfterAction(); }, "crates");
             mapPanel = UIKit.Place(UIKit.Rect("Map", gameScreen), 260, 150, 1400, 700);
@@ -755,6 +755,15 @@ namespace ZombieSurvival.UnityView
         }
 
         // 「先へ進む」：前へ歩いてから、次のフェーズの出来事を起こす
+        // セーフルームの扉（絵の中の割合）。扉を開けて外に出る演出のあと、外を歩き出す
+        static readonly Rect DoorArea = Rect.MinMaxRect(0.413f, 0.306f, 0.589f, 0.71f);
+        void LeaveByDoor()
+        {
+            if (walkUntil > 0 || view.DoorOpening) return;
+            walkUntil = Time.time + 1.7f;   // 演出の間は他の操作を受けない
+            sfx?.Play(GameFx.Shelter);
+            view.StartDoorExit(DoorArea, () => { walkUntil = -1; Engine.LeaveShelter(); AfterAction(); WalkThen(() => { }); });
+        }
         void WalkThen(Action next)
         {
             if (walkUntil > 0) return;
@@ -833,7 +842,12 @@ namespace ZombieSurvival.UnityView
             if (blood.texture != null) blood.color = new Color(1, 1, 1, Mathf.Lerp(0.25f, 1f, 1 - S.Hp / (float)S.MaxHp));
 
             // カバン：開いた時（後ろを暗く）と、お店の時に左に出す
-            if (KeyTab()) bagOpen = !bagOpen;
+            if (KeyTab())
+            {
+                // セーフルームでショップ・ストレージ・地図・作業台・掲示板を開いている時は、Tabで部屋に戻る
+                if (Engine != null && Engine.S.Status == Status.Shelter && shelterMode != 0) { shelterMode = 0; bagOpen = false; AfterAction(); }
+                else bagOpen = !bagOpen;
+            }
             if (KeyQE(out int dir)) CycleWeapon(dir);   // Q / E で持ち替え
             // セーフルームの部屋でも Tab／ボタンでカバンを開ける
             bagRoot.gameObject.SetActive(bagOpen || (S.Status == Status.Shelter && (shelterMode == 1 || shelterMode == 2 || shelterMode == 4)));   // 自販機・ストレージの時に出す
@@ -984,7 +998,8 @@ namespace ZombieSurvival.UnityView
             if (Aimer != null)
             {
                 Add(Aimer.BossMode ? "撃つ！（顔を狙え）[Space]" : "撃つ！（頭を狙え）[Space]", UIKit.Red, FireAim);
-                Toast(Aimer.BossMode ? "照準が顔に重なった瞬間に撃て！（画面クリックでも撃てる）" : "照準が頭に重なった瞬間に撃て！（画面クリックでも撃てる）");
+                Toast(Engine.StatusShake > 1 ? $"手がふるえている…（{Engine.ShakeReason}）照準がぶれやすい！"
+                    : Aimer.BossMode ? "照準が顔に重なった瞬間に撃て！（画面クリックでも撃てる）" : "照準が頭に重なった瞬間に撃て！（画面クリックでも撃てる）");
                 Add("撃つのをやめる", UIKit.Slate, () => Aimer = null);
                 return;
             }
@@ -992,6 +1007,13 @@ namespace ZombieSurvival.UnityView
             {
                 case Status.Explore:
                     Add("先へ進む", UIKit.Blue, () => WalkThen(Engine.NextPhase));
+                    break;
+                case Status.Clear:   // 「ゲーム画面に戻ってログを見る」の後：エンディングやタイトルへ戻れるように
+                    if (resultAt < 0)
+                    {
+                        Add("エンディングに戻る", UIKit.Purple, () => { ShowEnding(); SkipEnding(); });
+                        Add("タイトル画面へ戻る", UIKit.Slate, ShowTitle);
+                    }
                     break;
                 case Status.Encounter:
                     {
@@ -1020,8 +1042,8 @@ namespace ZombieSurvival.UnityView
                     }
                     break;
                 case Status.Shelter:
-                    if (shelterMode == 0) { Add("出発する", UIKit.Blue, () => WalkThen(Engine.LeaveShelter)); break; }   // 部屋：物をクリック
-                    if (shelterMode != 1) { Add("部屋に戻る", UIKit.Slate, () => { shelterMode = 0; AfterAction(); }); break; }   // ストレージ・地図・作業台・掲示板
+                    if (shelterMode == 0) { Add("出発する", UIKit.Blue, LeaveByDoor); break; }   // 部屋：物をクリック
+                    if (shelterMode != 1) { Add("部屋に戻る [Tab]", UIKit.Slate, () => { shelterMode = 0; AfterAction(); }); break; }   // ストレージ・地図・作業台・掲示板
                     foreach (var id in Engine.ShopStock)
                     {
                         var iid = id; bool sold = Engine.ShopSold.Contains(id);
@@ -1029,7 +1051,7 @@ namespace ZombieSurvival.UnityView
                     }
                     Add($"買う：弾薬{data.AmmoPerPickup}発 {Engine.AmmoPackPrice}G", UIKit.Purple, () => Engine.BuyAmmo(), S.Gold >= Engine.AmmoPackPrice);
                     if (!S.BoughtBackpack) Add($"拡張バックパック {data.BackpackPrice}G", UIKit.Purple, () => Engine.BuyBackpack(), S.Gold >= data.BackpackPrice);
-                    Add("部屋に戻る", UIKit.Slate, () => { shelterMode = 0; AfterAction(); });
+                    Add("部屋に戻る [Tab]", UIKit.Slate, () => { shelterMode = 0; AfterAction(); });
                     break;
                 case Status.Boss:
                     {

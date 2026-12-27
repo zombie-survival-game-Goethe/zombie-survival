@@ -139,9 +139,12 @@ namespace ZombieSurvival.Core
         // ===== 武器のレベル・防弾装備・懐中電灯 =====
         public int LevelOf(string id) => S.Bag.Where(i => i.Id == id).Select(i => i.Level).DefaultIfEmpty(0).Max();
         static readonly double[] LevelSpeed = { 1, 1, 0.8, 0.65 }, LevelSteady = { 1, 1, 0.7, 0.45 };
-        public double AimSpeedFor(string weapon) => AimSpeed * LevelSpeed[Math.Max(1, Math.Min(3, LevelOf(weapon)))];
-        public double AimSteadyFor(string weapon) => LevelSteady[Math.Max(1, Math.Min(3, LevelOf(weapon)))];   // 小さいほど手ぶれが小さい
-        public double AimNearHeadFor(string weapon) => 1 - (1 - Data.AimNearHead) * AimSteadyFor(weapon);
+        // 体の調子が悪いと手がふるえる：HPが低い・空腹・汚染が進んでいるほど、照準がぶれて速くなる
+        public double StatusShake => 1 + (S.Hp < 30 ? 0.5 : S.Hp < 50 ? 0.2 : 0) + (S.Hunger <= 20 ? 0.35 : 0) + (S.Infection >= 70 ? 0.35 : 0);
+        public string ShakeReason => string.Join("・", new[] { S.Hp < 50 ? "HPが低い" : null, S.Hunger <= 20 ? "空腹" : null, S.Infection >= 70 ? "汚染" : null }.Where(x => x != null));
+        public double AimSpeedFor(string weapon) => AimSpeed * LevelSpeed[Math.Max(1, Math.Min(3, LevelOf(weapon)))] * (1 + (StatusShake - 1) * 0.5);
+        public double AimSteadyFor(string weapon) => LevelSteady[Math.Max(1, Math.Min(3, LevelOf(weapon)))] * StatusShake;   // 小さいほど手ぶれが小さい
+        public double AimNearHeadFor(string weapon) => Math.Max(0.15, 1 - (1 - Data.AimNearHead) * AimSteadyFor(weapon));
         public int ArmorBlock => new[] { 0, 5, 10, 15 }[Math.Min(3, LevelOf("armor"))];
         public int DamageTaken(int dmg) => dmg <= 0 ? 0 : Math.Max(1, dmg - ArmorBlock);
         public InvItem Flashlight => S.Bag.FirstOrDefault(i => i.Id == "flashlight" && i.Held);
