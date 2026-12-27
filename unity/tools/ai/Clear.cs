@@ -15,7 +15,7 @@ public class ClearBot : SmartBot {
     {"ammo4", 10}, {"ammo6", 15}, {"ammo8", 18},
     {"anti_mask", 1}, {"anti_nomask", 4}, {"medkit6", 2}, {"flare6", 2},
     {"healBandage", 60}, {"healMedkit", 44}, {"antiAt", 31},
-    {"bossHeal", 30}, {"preBossHp", 70}, {"wGun", 1.0}, {"wHeal", 1.0}, {"wFood", 1.0}, {"wCrowbar", 6}, {"meatKeep", 2}, {"costMolotov", 18}, {"costStun", 14}, {"wNew", 6},
+    {"bossHeal", 30}, {"preBossHp", 70}, {"wGun", 1.0}, {"wHeal", 1.0}, {"wFood", 1.0}, {"wCrowbar", 6}, {"meatKeep", 2}, {"costMolotov", 18}, {"costStun", 14}, {"wNew", 6}, {"scrapVal", 5}, {"armorBuy", 3}, {"breakForScrap", 1}, {"scrapBuy", 0},
   };
   public ClearBot(Dictionary<string, double> k = null) : base() { if (k != null) K = new Dictionary<string, double>(k); SyncP(); }
   void SyncP() { P = (double[])P.Clone(); P[0] = K["healBandage"]; P[1] = K["healMedkit"]; P[2] = K["antiAt"]; }
@@ -38,6 +38,8 @@ public class ClearBot : SmartBot {
     n["stun_gun"] = st >= 2 ? 1 : 0;
     n["bottle"] = 1;
     n["lighter"] = st >= 1 && st <= 5 ? 1 : 0;
+    int alv = S.Bag.Concat(S.Storage).Where(i => i.Id == "armor").Select(i => i.Level).DefaultIfEmpty(0).Max();
+    n["scrap"] = alv == 0 ? 5 : alv == 1 ? 3 : alv == 2 ? 5 : 0;
     return n;
   }
 
@@ -48,6 +50,10 @@ public class ClearBot : SmartBot {
     if (id == "handgun" && (S.Has("shotgun") || S.Bag.Count(i => i.Id == "handgun") > 1)) return 1;
     if (id == "shotgun" && S.Bag.Count(i => i.Id == "shotgun") > 1) return 1;
     if (id == "ammo" && !gun) return 4;
+    // 防弾装備を最優先：LV3まで鉄屑を集める
+    int armorLv = S.Bag.Concat(S.Storage).Where(i => i.Id == "armor").Select(i => i.Level).DefaultIfEmpty(0).Max();
+    if (id == "armor") return S.Bag.Count(i => i.Id == "armor") > 1 ? 2 : 22;
+    if (id == "scrap") return armorLv >= 3 && (S.Bag.Concat(S.Storage).Where(i => i.Id == "handgun" || i.Id == "shotgun").All(i => i.Level >= 3)) ? 2 : K["scrapVal"];
     // 生肉は食べるとHP-30。ほかの食料がある時は価値を下げる（売る・捨てる候補）
     if (id == "raw_meat") { int other = S.Bag.Count(i => i.Id == "canned_food" || i.Id == "dog_food"); return other >= K["meatKeep"] ? 3 : base.Val(g, id) - 2; }
     return base.Val(g, id);
@@ -55,7 +61,7 @@ public class ClearBot : SmartBot {
   protected override bool IsJunk(GameEngine g, InvItem i) => base.IsJunk(g, i) && i.Id != "crowbar" && !(i.Id == "car_battery" && g.S.Bag.Concat(g.S.Storage).Any(x => x.Id == "stun_gun" || x.Id == "flashlight"));
   protected override void AdjustWeights(GameEngine g, Dictionary<string, double> w) {
     double nw = K["wNew"];
-    w["armor"] = nw * 1.4; w["molotov"] = nw * (g.S.StageIndex >= 4 ? 1.3 : 0.7); w["stun_gun"] = nw * 1.1; w["bottle"] = nw * 0.4; w["lighter"] = nw * 0.5;
+    w["armor"] = nw * 1.4 * K["armorBuy"]; w["scrap"] = nw * 0.8 * K["scrapBuy"]; w["molotov"] = nw * (g.S.StageIndex >= 4 ? 1.3 : 0.7); w["stun_gun"] = nw * 1.1; w["bottle"] = nw * 0.4; w["lighter"] = nw * 0.5;
     foreach (var id in new[] { "shotgun", "handgun" }) if (w.ContainsKey(id)) w[id] *= K["wGun"];
     foreach (var id in new[] { "medkit", "bandage", "antibiotics" }) if (w.ContainsKey(id)) w[id] *= K["wHeal"];
     foreach (var id in new[] { "canned_food", "dog_food", "raw_meat" }) if (w.ContainsKey(id)) w[id] *= K["wFood"];
@@ -148,7 +154,15 @@ public class ClearBot : SmartBot {
     if (g.CanDeliver) { g.Deliver(); g.ClaimQuest(); }
     if (S.Quest == null) { var q = S.QuestOffers.FirstOrDefault(o => o.Kind == "kill" && o.Target == null) ?? S.QuestOffers.FirstOrDefault(o => o.Kind == "hp") ?? S.QuestOffers.FirstOrDefault(o => o.Kind == "deliver" && g.Have(o.Target) >= o.Need); if (q != null) g.AcceptQuest(q); if (g.CanDeliver) { g.Deliver(); g.ClaimQuest(); } }
     var R = GameEngine.Recipes.ToDictionary(r => r.Id);
-    if (!S.Bag.Concat(S.Storage).Any(i => i.Id == "armor") && g.CanCraft(R["armor"])) g.Craft(R["armor"]);
+    bool hasArmor = S.Bag.Concat(S.Storage).Any(i => i.Id == "armor");
+    // 鉄屑が足りない時は、いらない物を分解（トラバサミ・小型カメラ・電池切れの懐中電灯、銃が2つ以上ならハンドガンも）
+    if (K["breakForScrap"] > 0)
+      foreach (var it in S.Bag.Concat(S.Storage).Where(i => i.Id == "bear_trap" || i.Id == "camera" || (i.Id == "flashlight" && i.Charge <= 0 && g.CarBattery == null)).ToList())
+        if (!hasArmor || g.Have("scrap") < 5) g.DismantleItem(it);
+    if (!hasArmor && g.CanCraft(R["armor"])) g.Craft(R["armor"]);
+    // 防弾装備はカバンに入れておく（ストレージにあったら出す）
+    var stArmor = S.Storage.FirstOrDefault(i => i.Id == "armor");
+    if (stArmor != null && !g.TransferItem(stArmor)) { var junk = S.Bag.Where(i => Val(g, i.Id) < 15).OrderBy(i => Val(g, i.Id)).FirstOrDefault(); if (junk != null && g.TransferItem(junk)) g.TransferItem(stArmor); }
     foreach (var it in S.Bag.Where(i => i.Id == "armor" || i.Id == "handgun" || i.Id == "shotgun").OrderBy(i => i.Id == "armor" ? 0 : 1).ToList()) while (g.CanUpgrade(it)) g.UpgradeItem(it);
     while (g.CanCraft(R["molotov"]) && S.StageIndex >= 3) g.Craft(R["molotov"]);
     while (g.CanCraft(R["cooked_meat"])) g.Craft(R["cooked_meat"]);
