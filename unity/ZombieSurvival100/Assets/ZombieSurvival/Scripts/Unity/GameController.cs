@@ -113,6 +113,14 @@ namespace ZombieSurvival.UnityView
         // テスト用（Unity のメニュー「ZombieSurvival > テスト」から呼ぶ）
         public void DebugShelter() { Aimer = null; walkUntil = -1; afterWalk = null; Engine.DebugJumpToShelter(); AfterAction(); }
         public void DebugGive(string id) { if (!Engine.AddItem(id)) Toast("カバンに空きがない"); AfterAction(); }
+        // 作業台・新しいアイテムを試すための材料一式（お金も）
+        public void DebugKit()
+        {
+            Engine.S.Gold += 200;
+            foreach (var id in new[] { "scrap", "cloth", "bottle", "lighter", "car_battery", "stun_gun", "molotov" }) Engine.AddItem(id);
+            Engine.AddItem("scrap", 9); Engine.AddItem("cloth", 4);
+            Toast("テスト：鉄屑・布・瓶・ライター・車のバッテリー・スタンガン・火炎瓶・200G"); AfterAction();
+        }
         public void DebugNextCue() { var k = DebugCues[debugCue++ % DebugCues.Length]; PlayCue(k); Toast("演出テスト：" + k); }
 
         static readonly string[] DebugCues = { "explosion", "chem", "chem_masked", "trap", "slash", "siren", "glass", "shutter", "pry", "rustle", "scream", "quake" };
@@ -309,10 +317,12 @@ namespace ZombieSurvival.UnityView
             // セーフルーム：部屋の物をクリック（位置は背景の絵の中の割合）
             safeRoom = SafeRoomView.Create(view.BgRect, gameScreen);
             safeRoom.transform.SetSiblingIndex(view.transform.GetSiblingIndex() + 1);   // 背景のすぐ上（HUDやボタンより下）
-            safeRoom.Add("自動販売機（ショップ）", 0.064f, 0.29f, 0.277f, 0.89f, () => { shelterMode = 1; AfterAction(); }, "vending");
+            safeRoom.Add("自動販売機（ショップ）", 0.062f, 0.285f, 0.279f, 0.895f, () => { shelterMode = 1; AfterAction(); }, "vending");
             safeRoom.Add("出発する", DoorArea.xMin, DoorArea.yMin, DoorArea.xMax, DoorArea.yMax, LeaveByDoor, "door");
-            safeRoom.Add("地図", 0.773f, 0.198f, 0.946f, 0.547f, () => { shelterMode = 3; AfterAction(); }, "map");
-            safeRoom.Add("ストレージ", 0.68f, 0.56f, 0.92f, 0.905f, () => { shelterMode = 2; AfterAction(); }, "crates");
+            safeRoom.Add("作業台", 0.280f, 0.52f, 0.389f, 0.785f, () => { shelterMode = 4; AfterAction(); }, "bench");
+            safeRoom.Add("依頼の掲示板", 0.630f, 0.352f, 0.716f, 0.537f, () => { shelterMode = 5; AfterAction(); }, "board");
+            safeRoom.Add("地図", 0.776f, 0.213f, 0.944f, 0.545f, () => { shelterMode = 3; AfterAction(); }, "map");
+            safeRoom.Add("ストレージ", 0.681f, 0.551f, 0.921f, 0.906f, () => { shelterMode = 2; AfterAction(); }, "crates");
             mapPanel = UIKit.Place(UIKit.Rect("Map", gameScreen), 260, 150, 1400, 700);
             mapPanel.gameObject.SetActive(false);
             benchPanel = UIKit.Place(UIKit.Rect("Workbench", gameScreen), 680, 130, 1216, 740);
@@ -756,7 +766,7 @@ namespace ZombieSurvival.UnityView
 
         // 「先へ進む」：前へ歩いてから、次のフェーズの出来事を起こす
         // セーフルームの扉（絵の中の割合）。扉を開けて外に出る演出のあと、外を歩き出す
-        static readonly Rect DoorArea = Rect.MinMaxRect(0.413f, 0.306f, 0.589f, 0.71f);
+        static readonly Rect DoorArea = Rect.MinMaxRect(0.413f, 0.309f, 0.586f, 0.717f);
         void LeaveByDoor()
         {
             if (walkUntil > 0 || view.DoorOpening) return;

@@ -82,6 +82,7 @@ namespace ZombieSurvival.Core
             }
             if (!FindSpotIn(true, d.W, d.H, out int fx, out int fy, out int fw, out int fh)) return false;
             S.Storage.Add(NewItem(id, fx, fy, fw, fh, 1));
+            Log($"カバンに空きがないので「{d.Name}」はストレージに入れた。" + (id == "armor" || id == "lighter" ? "（カバンに入れないと効果がない）" : ""), LogKind.Warning);
             return true;
         }
         InvItem NewItem(string id, int x, int y, int w, int h, int count)

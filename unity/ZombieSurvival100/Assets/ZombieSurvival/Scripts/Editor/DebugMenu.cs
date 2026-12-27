@@ -18,6 +18,9 @@ namespace ZombieSurvival.EditorTools
         [MenuItem("ZombieSurvival/テスト：ロケットランチャーを持つ")]
         static void Rocket() { Ctl?.DebugGive("rocket_launcher"); }
 
+        [MenuItem("ZombieSurvival/テスト：作業台の材料をもらう")]
+        static void Kit() { Ctl?.DebugKit(); }
+
         [MenuItem("ZombieSurvival/テスト：演出を順番に見る")]
         static void Cue() { Ctl?.DebugNextCue(); }
     }
